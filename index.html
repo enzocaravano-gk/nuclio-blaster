@@ -1095,6 +1095,13 @@ canvas.addEventListener('pointerup', e => {
 addEventListener('pointerup', e => { if (e.target !== canvas) endDrag(e); });
 addEventListener('visibilitychange', () => { if (document.hidden && fotoStream) stopCam(); if (document.hidden && state === 'play') state = 'pause'; keyL = keyR = false; dragId = null; });
 addEventListener('blur', () => { keyL = keyR = false; });
+// velocità del razzo con la tastiera: si sceglie col tasto V (nel menu o in pausa) e resta salvata
+const KEY_SPEEDS = [{ name: 'LENTA', k: 0.42 }, { name: 'MEDIA', k: 0.7 }, { name: 'VELOCE', k: 1.0 }];
+const KEYSPEED_KEY = HS_KEY + '_velocita_tastiera';
+let keySpeedIdx = (() => { try { const v = localStorage.getItem(KEYSPEED_KEY); return v === null ? 1 : clamp(+v, 0, 2); } catch (e) { return 1; } })();
+let keyHold = 0;
+const keySpeed = () => KEY_SPEEDS[keySpeedIdx];
+function cycleKeySpeed() { keySpeedIdx = (keySpeedIdx + 1) % KEY_SPEEDS.length; try { localStorage.setItem(KEYSPEED_KEY, String(keySpeedIdx)); } catch (e) {} sfx.key(); }
 // frecce e A/D: tenute premute muovono la navicella
 const LEFT_KEYS = ['ArrowLeft', 'a', 'A'], RIGHT_KEYS = ['ArrowRight', 'd', 'D'];
 addEventListener('keyup', e => { if (LEFT_KEYS.includes(e.key)) keyL = false; if (RIGHT_KEYS.includes(e.key)) keyR = false; });
@@ -1103,6 +1110,7 @@ addEventListener('keyup', e => { if (LEFT_KEYS.includes(e.key)) keyL = false; if
 function handleKey(k) {
   if (state === 'photo') return;
   if (state === 'title' && k >= '1' && k <= '3') { setDiff(+k - 1); return; }
+  if ((state === 'title' || state === 'pause') && (k === 'v' || k === 'V')) { cycleKeySpeed(); return; }
   if (state === 'title' || state === 'board') {
     if (k === 'Enter' || k === ' ') newGame();
     else if (k === 'r' || k === 'R') { if (state === 'board' && resumeLevel()) newGame(resumeLevel()); }
@@ -1316,8 +1324,13 @@ function update(dt) {
 function updateShip(dt) {
   ship.inv = Math.max(0, ship.inv - dt);
   const max = shipMaxV(), prev = ship.x;
-  if (keyL || keyR) { ship.tx = null; ship.x += ((keyR ? 1 : 0) - (keyL ? 1 : 0)) * max * 0.75 * dt; }
-  else if (ship.tx !== null) { const d = ship.tx - ship.x; ship.x += clamp(d, -max * dt, max * dt); }
+  if (keyL || keyR) {
+    // tastiera: velocità scelta dal giocatore, con una partenza dolce per i piccoli aggiustamenti
+    ship.tx = null; keyHold += dt;
+    const ramp = Math.min(1, 0.35 + keyHold * 3.5);
+    ship.x += ((keyR ? 1 : 0) - (keyL ? 1 : 0)) * max * keySpeed().k * ramp * dt;
+  } else if (ship.tx !== null) { const d = ship.tx - ship.x; ship.x += clamp(d, -max * dt, max * dt); }
+  if (!keyL && !keyR) keyHold = 0;
   ship.x = clampShip(ship.x);
   ship.v = dt > 0 ? (ship.x - prev) / dt : 0;
   // fuoco automatico (non nel bonus e non col laser acceso)
@@ -2140,6 +2153,7 @@ function drawOverlay(time) {
     drawDiffButtons(iy + s * 4.6, s);
     if (blinkOn()) text(START, W / 2, iy + s * 8.4, s * 1.1, '#ff8fd8');
     if (!TOUCH) text('C = CLASSIFICA   1 2 3 = DIFFICOLTA', W / 2, iy + s * 10.4, s * 0.7, '#ccc');
+    if (!TOUCH) text(`V = VELOCITA TASTIERA: ${keySpeed().name}`, W / 2, iy + s * 12, s * 0.7, '#7fd3ff');
   }
   if (state === 'bonusIntro') {
     ctx.fillStyle = `rgba(0,0,0,${Math.min(0.65, introT * 1.5).toFixed(2)})`; ctx.fillRect(0, 0, W, H);
@@ -2173,6 +2187,7 @@ function drawOverlay(time) {
     ctx.fillStyle = 'rgba(0,0,0,0.6)'; ctx.fillRect(0, 0, W, H);
     text('PAUSA', W / 2, H * 0.42, s * 3, '#ffe066');
     if (blinkOn()) text(TOUCH ? 'TOCCA PER CONTINUARE' : 'SPAZIO O CLIC PER CONTINUARE', W / 2, H * 0.42 + s * 4, s, '#fff');
+    if (!TOUCH) text(`V = VELOCITA TASTIERA: ${keySpeed().name}`, W / 2, H * 0.42 + s * 6.5, s * 0.8, '#7fd3ff');
   }
   if (state === 'over') {
     ctx.fillStyle = `rgba(0,0,0,${Math.min(0.7, overTimer)})`; ctx.fillRect(0, 0, W, H);
