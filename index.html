@@ -1843,8 +1843,10 @@ SCENES[1].name = 'ROMA';
 SCENES.unshift(SCENES.pop());
 // in Nuclio Blaster si parte dal porticciolo, poi Salerno e gli altri
 SCENES.unshift({ name: 'PORTICCIOLO', ground: ['#b8a690', '#2b2830'], draw: scSalerno });
+// poi Amsterdam (3°) e Parigi (4°), e dopo tutti gli altri
+SCENES.splice(2, 0, { name: 'AMSTERDAM', ground: ['#c4b4a0', '#2b2830'], draw: scSalerno }, SCENES.splice(SCENES.findIndex(s => s.name === 'PARIGI'), 1)[0]);
 const SFONDI = { 'MARE': 'mare', 'ROMA': 'roma', 'MONTAGNA': 'montagna', 'SPAZIO': 'luna',
-  'GIAPPONE': 'giappone', 'NEW YORK': 'new_york', 'PARIGI': 'parigi', 'SALERNO': 'salerno', 'PORTICCIOLO': 'porticciolo' };
+  'GIAPPONE': 'giappone', 'NEW YORK': 'new_york', 'PARIGI': 'parigi', 'SALERNO': 'salerno', 'PORTICCIOLO': 'porticciolo', 'AMSTERDAM': 'amsterdam' };
 const SFONDI_IMG = {};
 for (const k in SFONDI) {
   const im = new Image();
