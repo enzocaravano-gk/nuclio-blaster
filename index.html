@@ -392,8 +392,8 @@ let bonusCount = 0, bonus = null;
 const SHIP_LIVES = 3, FIRE_GAP = 0.16, INVULN = 2;
 let ship = { x: 0, tx: null, v: 0, lives: SHIP_LIVES, inv: 0, fireT: 0 }, bullets = [];
 let keyL = false, keyR = false, dragId = null, dragX = 0;
-const shipW = () => clamp(BIG_R * 1.7, 54, 84);
-const shipH = () => shipW() * 11 / 13;
+const shipW = () => clamp(BIG_R * 1.6, 50, 80);
+const shipH = () => shipW() * 17 / 13;          // il razzo è più alto che largo
 const shipBottom = () => groundY() - 8;
 const shipTop = () => shipBottom() - shipH();
 const shipMaxV = () => Math.max(700, W * 1.6);          // pixel al secondo
@@ -762,8 +762,7 @@ function newGame(startLv) {
   skullCd = 0; skullSeen = false; pizzaSeen = false; vanSeen = false; camCd = 30; redT = 0; surgeNext = 20; surgeT = -1;
   level = startLv || diff().start;
   banner = { text: `LIVELLO ${level}-1`, sub: startLv ? `RIPARTENZA - ${sceneNameFor(level)}` : `${diff().name} - ${sceneNameFor(level)}`, t: 2.4 };
-  state = 'play';
-  sfx.level();
+  startIntro();
 }
 
 // restituisce quante sfere ha lanciato
@@ -1073,6 +1072,7 @@ canvas.addEventListener('pointerup', e => {
   if (ignoreUp) { ignoreUp = false; return; }
   if (state === 'play') { if (mode === 'bonus' && (wasDrag || e.pointerType === 'mouse')) fire(); return; }   // bonus: stacca il dito per sparare
   if (state === 'title') { const r1 = canvas.getBoundingClientRect(), di = diffAt(e.clientX - r1.left, e.clientY - r1.top); if (di >= 0) { setDiff(di); return; } }
+  if (state === 'intro') { if (introA > 0.3) endIntro(); return; }
   if (state === 'pause') state = 'play';
   else if (state === 'bonusIntro') goBonus();
   else if (state === 'board' && resumeLevel() && onResume(e.clientX - canvas.getBoundingClientRect().left, e.clientY - canvas.getBoundingClientRect().top)) newGame(resumeLevel());
@@ -1123,6 +1123,7 @@ function handleKey(k) {
     return;
   }
   if (state === 'bonusIntro') { if (k === 'Enter' || k === ' ') goBonus(); return; }
+  if (state === 'intro') { if ((k === 'Enter' || k === ' ' || k === 'Escape') && introA > 0.3) endIntro(); return; }
   if (state === 'pause') { if (k === 'Escape' || k === ' ' || k === 'Enter' || k === 'p' || k === 'P') state = 'play'; return; }
   if (state === 'play') {
     if (LEFT_KEYS.includes(k)) { keyL = true; ship.tx = null; }
@@ -1197,6 +1198,7 @@ function update(dt) {
   landed.forEach(l => l.t = Math.min(1, l.t + dt * 3));
   if (state === 'over') overTimer += dt;
   if (state === 'bonusIntro') introT += dt;
+  if (state === 'intro') updateIntro(dt);
   if (state !== 'play') return;
 
   const gy = groundY();
@@ -1333,7 +1335,7 @@ function shipContacts() {
   const top = shipTop(), hw = shipW() / 2;
   for (const b of [...balls]) {
     if (!balls.includes(b)) continue;
-    if (Math.abs(b.x - ship.x) > hw * 0.8 + b.r * 0.75) continue;
+    if (Math.abs(b.x - ship.x) > hw * 0.6 + b.r * 0.75) continue;
     if (b.y + b.r * 0.75 < top + shipH() * 0.15 || b.y - b.r > shipBottom()) continue;
     if (b.kind === 'ball') {
       if (b.plummet || ship.inv > 0 || (b.mode === 'arc' && b.vy < 0)) continue;   // in salita dai cannoncini non fa danni
@@ -1767,8 +1769,10 @@ function drawBackground(time) {
 SCENES[1].name = 'ROMA';
 // in questo gioco si parte da Salerno, poi gli altri nell'ordine di sempre
 SCENES.unshift(SCENES.pop());
+// in Nuclio Blaster si parte dal porticciolo, poi Salerno e gli altri
+SCENES.unshift({ name: 'PORTICCIOLO', ground: ['#b8a690', '#2b2830'], draw: scSalerno });
 const SFONDI = { 'MARE': 'mare', 'ROMA': 'roma', 'MONTAGNA': 'montagna', 'SPAZIO': 'luna',
-  'GIAPPONE': 'giappone', 'NEW YORK': 'new_york', 'PARIGI': 'parigi', 'SALERNO': 'salerno' };
+  'GIAPPONE': 'giappone', 'NEW YORK': 'new_york', 'PARIGI': 'parigi', 'SALERNO': 'salerno', 'PORTICCIOLO': 'porticciolo' };
 const SFONDI_IMG = {};
 for (const k in SFONDI) {
   const im = new Image();
@@ -2105,10 +2109,10 @@ function drawOverlay(time) {
     ctx.fillStyle = 'rgba(0,0,0,0.35)'; ctx.fillRect(0, 0, W, H);
     text('NUCLIO', W / 2, H * 0.1, s * 3.6, '#7CF5C4');
     text('BLASTER', W / 2, H * 0.1 + s * 4.4, s * 3.6, '#ffe066');
-    if (!tightUI()) drawShipSprite(W / 2, H * 0.1 + s * 8.6, s * 0.28);
-    text('LA NAVICELLA CONTRO LA PIOGGIA DI SFERE', W / 2, H * 0.1 + s * 7.8 + (tightUI() ? 0 : s * 1.6), s * 0.75, '#ff8fd8');
-    const y = H * 0.1 + s * 10 + (tightUI() ? 0 : s * 1.6);
-    text(TOUCH ? 'TRASCINA IL DITO: LA NAVICELLA SPARA DA SOLA' : 'MOUSE O FRECCE: LA NAVICELLA SPARA DA SOLA', W / 2, y, s * 0.75, '#fff');
+    if (!tightUI()) drawShipSprite(W / 2, H * 0.1 + s * 9.3, s * 0.17);
+    text('NUCLIO E IL SUO RAZZO CONTRO LA PIOGGIA DI SFERE', W / 2, H * 0.1 + s * 7.8 + (tightUI() ? 0 : s * 2.2), s * 0.75, '#ff8fd8');
+    const y = H * 0.1 + s * 10 + (tightUI() ? 0 : s * 2.2);
+    text(TOUCH ? 'TRASCINA IL DITO: IL RAZZO SPARA DA SOLO' : 'MOUSE O FRECCE: IL RAZZO SPARA DA SOLO', W / 2, y, s * 0.75, '#fff');
     text(`SE TI COLPISCONO PERDI UNO SCUDO (NE HAI ${SHIP_LIVES})`, W / 2, y + s * 1.8, s * 0.75, '#fff');
     text('SE LA FILA A TERRA SI RIEMPIE, HAI PERSO', W / 2, y + s * 3.6, s * 0.75, '#ff8a8a');
     const by = y + s * 7.5, r0 = Math.min(BIG_R, W / 12);
@@ -2146,6 +2150,13 @@ function drawOverlay(time) {
     text(`HAI ${bonusTimeNext()} SECONDI - SFERA SBAGLIATA = -${BONUS_WRONG_PENALTY} SECONDI E -${withDiff(BONUS_WRONG_POINTS)} PUNTI`, W / 2, iy + s * 1.8, s * 0.75, '#ff8a8a');
     text(`TROVALE TUTTE: +${withDiff(BONUS_PERFECT)} PUNTI`, W / 2, iy + s * 3.6, s * 0.75, '#ffe066');
     if (introT > 0.8 && blinkOn()) text(TOUCH ? 'TOCCA PER INIZIARE' : 'CLIC O INVIO PER INIZIARE', W / 2, iy + s * 7, s * 1.2, '#ff8fd8');
+  }
+  if (state === 'intro') {
+    const t = introA;
+    text('NUCLIO BLASTER', W / 2, H * 0.2, s * 2.2, '#ffe066');
+    text(t < 2.3 ? 'NUCLIO STA ARRIVANDO...' : t < 3.3 ? 'NUCLIO A BORDO!' : 'MOTORI ACCESI!', W / 2, H * 0.2 + s * 3, s * 1.1, t < 3.3 ? '#7CF5C4' : '#ff8fd8');
+    text(`LIVELLO ${level} - ${sceneNameFor(level)}`, W / 2, H * 0.2 + s * 5.2, s * 0.8, '#ffffff');
+    if (t > 0.3 && blinkOn()) text(TOUCH ? 'TOCCA PER SALTARE' : 'INVIO PER SALTARE', W / 2, H * 0.2 + s * 7.4, s * 0.7, '#cccccc');
   }
   if (state === 'pause') {
     ctx.fillStyle = 'rgba(0,0,0,0.6)'; ctx.fillRect(0, 0, W, H);
@@ -2194,33 +2205,107 @@ function drawOverlay(time) {
   }
 }
 
-// ---------- Navicella in pixel-art anni '90 (13 x 11 quadretti) ----------
+// ---------- Il razzo in pixel-art (13 x 17 quadretti), come quello dello sfondo della Luna ----------
 const SHIP_SPRITE = [
   '......r......',
-  '.....rwr.....',
-  '.....wcw.....',
-  '....wwcww....',
-  '....wcccw....',
-  'r..bwwwwwb..r',
-  'w..bwwwwwb..w',
-  'wbbbwwrwwbbbw',
-  'wbbbbwwwbbbbw',
-  'wwbb.ggg.bbww',
-  '.g...g.g...g.',
+  '.....rrR.....',
+  '.....rrR.....',
+  '....rrrRR....',
+  '....wwwws....',
+  '...wwwwwss...',
+  '...wwbbbss...',
+  '...wbchcbs...',
+  '...wbcccbs...',
+  '...wwbbbss...',
+  '...wwwwwss...',
+  '...wwwwwss...',
+  '..rwwwwwssR..',
+  '.rrwwwrwssRR.',
+  'rrrwwwrwssRRR',
+  'rrr..rRr..RRR',
+  'rr...oyo...RR',
 ];
-const SHIP_COLORS = { w: '#e8f1ff', b: '#3a7bff', c: '#7CF5C4', r: '#ff4d6d', g: '#6b7590' };
-function drawShipSprite(cx, bottom, p, alpha = 1) {
-  const x0 = Math.round(cx - p * 6.5), y0 = Math.round(bottom - p * 11);
-  ctx.globalAlpha = alpha;
-  SHIP_SPRITE.forEach((row, j) => {
-    for (let i = 0; i < 13; i++) {
+const SHIP_COLORS = { w: '#f4f6fa', s: '#b9c0cc', r: '#e2401f', R: '#a3260f', b: '#1d3f8f', c: '#3f8cff', h: '#cfe6ff', o: '#ff9d00', y: '#ffe066' };
+function drawSprite(rows, colors, x0, y0, p) {
+  rows.forEach((row, j) => {
+    for (let i = 0; i < row.length; i++) {
       const c = row[i];
       if (c === '.') continue;
-      ctx.fillStyle = SHIP_COLORS[c];
-      ctx.fillRect(x0 + i * p, y0 + j * p, Math.ceil(p), Math.ceil(p));
+      ctx.fillStyle = colors[c];
+      ctx.fillRect(Math.round(x0 + i * p), Math.round(y0 + j * p), Math.ceil(p), Math.ceil(p));
     }
   });
+}
+function drawShipSprite(cx, bottom, p, alpha = 1) {
+  ctx.globalAlpha = alpha;
+  drawSprite(SHIP_SPRITE, SHIP_COLORS, cx - p * 6.5, bottom - p * SHIP_SPRITE.length, p);
   ctx.globalAlpha = 1;
+}
+
+// =====================================================================
+//  INTRO in stile anni '90: Nuclio (capelli neri) arriva a piedi, sale sul razzo, si accendono i motori
+//  Dura circa 4 secondi; toccando lo schermo (o con Invio) si salta.
+// =====================================================================
+const NUCLIO_A = ['..kkkk..', '.kkkkkk.', '.kkksse.', '.kkssss.', '..ssss..', '.rrrrrr.', '.rrrrrr.', '.srrrrs.', '..bbbb..', '.bb..bb.', 'dd....dd'];
+const NUCLIO_B = ['..kkkk..', '.kkkkkk.', '.kkksse.', '.kkssss.', '..ssss..', '.rrrrrr.', '.rrrrrr.', '.srrrrs.', '..bbbb..', '...bb...', '..ddd...'];
+const NUCLIO_C = { k: '#111111', s: '#f1c27d', e: '#222222', r: '#e63946', b: '#2a4d9b', d: '#3b2a20' };
+const INTRO_LEN = 4.4;
+let introA = 0, introBanner = null, introStep = 0;
+function startIntro() { introA = 0; introStep = 0; introBanner = banner; banner = null; state = 'intro'; }
+function endIntro() {
+  if (state !== 'intro') return;
+  state = 'play'; banner = introBanner; introBanner = null;
+  sfx.level();
+}
+function updateIntro(dt) {
+  introA += dt;
+  const t = introA;
+  // passi, porta, motori
+  if (t < 2.3 && Math.floor(t / 0.25) > introStep) { introStep = Math.floor(t / 0.25); noise(0.04, 900, 2, 0.25); }
+  if (t >= 2.3 && introStep < 100) { introStep = 100; tone(500, 0.08, 'square', 0.05); tone(700, 0.08, 'square', 0.05, 0.08); }
+  if (t >= 2.6 && introStep < 101) { introStep = 101; [523, 784, 1046].forEach((f, i) => tone(f, 0.08, 'square', 0.05, i * 0.05)); }
+  if (t >= 3.3 && introStep < 102) { introStep = 102; noise(1.1, 140, 0.6, 0.7, 0, 'lowpass'); tone(60, 1.0, 'sawtooth', 0.06, 0, 80); }
+  if (t >= 3.3) {
+    shake = Math.max(shake, 3);
+    const bx = ship.x, by = shipBottom();
+    for (let i = 0; i < 2; i++) particles.push({ x: bx + R(-14, 14), y: by + R(-2, 4), vx: R(-160, 160), vy: R(-60, 10), life: R(0.4, 0.8), max: 0.8, color: Math.random() < 0.5 ? '#dddddd' : '#ffb347', size: R(4, 8) });
+  }
+  if (t >= INTRO_LEN) endIntro();
+}
+function drawIntro(time) {
+  const t = introA, p = shipW() / 13, bottom = shipBottom(), x = ship.x;
+  const lift = t > 3.3 ? Math.min(10, (t - 3.3) * 22) + Math.sin(time * 50) * 1.2 : 0;
+  // motori
+  if (t > 3.3) {
+    const fl = p * (2 + Math.min(1, (t - 3.3) * 2) * (3 + Math.abs(Math.sin(time * 30)) * 2));
+    ctx.fillStyle = '#ff7b00'; ctx.fillRect(x - p * 1.5, bottom - lift, p * 3, fl);
+    ctx.fillStyle = '#ffe066'; ctx.fillRect(x - p * 0.5, bottom - lift, p, fl * 0.7);
+  }
+  drawShipSprite(x, bottom - lift, p);
+  // portellone: si apre quando Nuclio arriva, si chiude dopo che è salito
+  const x0 = x - p * 6.5, y0 = bottom - lift - p * SHIP_SPRITE.length;
+  if (t > 2.3 && t < 3.25) {
+    ctx.fillStyle = '#1a1a2e'; ctx.fillRect(Math.round(x0 + 5 * p), Math.round(y0 + 10 * p), Math.ceil(3 * p), Math.ceil(5 * p));
+    ctx.fillStyle = '#ffe066'; ctx.fillRect(Math.round(x0 + 5 * p), Math.round(y0 + 10 * p), Math.ceil(3 * p), Math.ceil(p * 0.5));
+  }
+  // Nuclio
+  if (t < 3.1) {
+    const door = x - p * 0.5, stop = x - shipW() * 0.95;
+    let nx, ny = bottom, k = 1, frame = NUCLIO_A;
+    if (t < 2.3) {
+      nx = lerp(-p * 8, stop, Math.min(1, t / 2.2));
+      frame = Math.floor(t * 8) % 2 ? NUCLIO_A : NUCLIO_B;
+      ny = bottom - (Math.floor(t * 8) % 2 ? p * 0.5 : 0);
+    } else if (t < 2.6) {
+      nx = stop; frame = NUCLIO_B;                 // si ferma e guarda il razzo
+    } else {
+      const u = Math.min(1, (t - 2.6) / 0.5);      // salto dentro il portellone, rimpicciolendo
+      nx = lerp(stop, door, u); ny = lerp(bottom, y0 + 15 * p, u) - Math.sin(u * Math.PI) * p * 6; k = lerp(1, 0.4, u);
+    }
+    const q = p * k;
+    drawSprite(frame, NUCLIO_C, nx - q * 4, ny - q * 11, q);
+    if (t < 2.3) text('NUCLIO', nx, ny - q * 11 - 12, Math.max(10, FS * 0.6), '#ffffff');
+  }
 }
 function drawShipArea(time) {
   const p = shipW() / 13, bottom = shipBottom(), top = shipTop(), x = ship.x;
@@ -2262,7 +2347,7 @@ function draw(time) {
   if (shake > 0) ctx.translate((Math.random() - .5) * shake, (Math.random() - .5) * shake);
   drawBackdrop(time);
   // posti della fila a terra: cerchi vuoti, così si vede quanti ne restano
-  if (state === 'play' || state === 'pause' || state === 'over' || state === 'bonusIntro') {
+  if (state === 'play' || state === 'pause' || state === 'over' || state === 'bonusIntro' || state === 'intro') {
     ctx.strokeStyle = 'rgba(255,255,255,0.35)'; ctx.lineWidth = 2;
     for (let i = landed.length; i < GROUND_SLOTS; i++) { const p = landedPos(i); ctx.beginPath(); ctx.arc(p.x, p.y, LR - 1, 0, 6.28); ctx.stroke(); }
   }
@@ -2277,6 +2362,7 @@ function draw(time) {
   if ((state === 'play' || state === 'pause' || state === 'over') && mode === 'normal') drawCannons();
   if (state !== 'title' && state !== 'board') balls.forEach(b => drawBall(b, time));
   if (state === 'play' || state === 'pause' || state === 'over' || state === 'photo') drawShipArea(time);
+  if (state === 'intro') drawIntro(time);
   particles.forEach(p => { ctx.globalAlpha = Math.max(0, p.life / p.max); ctx.fillStyle = p.color; ctx.fillRect(p.x, p.y, p.size, p.size); });
   ctx.globalAlpha = 1;
   floaters.forEach(f => { ctx.globalAlpha = Math.max(0, Math.min(1, f.t)); text(f.text, f.x, f.y, FS * 1.1, f.color); });

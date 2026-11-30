@@ -1,10 +1,12 @@
 # Nuclio Blaster
 
-Una navicella stile anni '90 contro la pioggia di sfere. È un gioco in un solo file HTML, senza librerie né caratteri esterni.
+Nuclio sale sul suo razzo, in stile anni '90, e affronta la pioggia di sfere. È un gioco in un solo file HTML, senza librerie né caratteri esterni.
 
 Gioca qui: https://enzocaravano-gk.github.io/nuclio-blaster/
 
 ## Come si gioca
+- All'inizio della partita c'è un'animazione: Nuclio, coi capelli neri, arriva a piedi, sale sul razzo e accende i motori. Toccando lo schermo la si salta.
+- La navicella è un razzo in pixel-art, come quello dello sfondo della Luna.
 - La navicella sta in basso, si muove solo a destra e a sinistra e **spara da sola**.
 - **Telefono e iPad:** trascina il dito in un punto qualsiasi dello schermo. La navicella segue il movimento, così il dito non la copre.
 - **Computer:** usa il mouse oppure le frecce (o A e D). Esc o P mettono in pausa.
@@ -13,7 +15,7 @@ Gioca qui: https://enzocaravano-gk.github.io/nuclio-blaster/
 - Spicchi di pizza, pacchi, sferette e potenziamenti si possono anche **raccogliere** passandoci sotto.
 
 ## Cosa c'è (preso da Ball's Rain)
-- 8 livelli con 4 sottolivelli ciascuno, ognuno con la sua ambientazione: Salerno, mare, Roma, montagna, spazio, Giappone, New York, Parigi.
+- 8 livelli con 4 sottolivelli ciascuno, ognuno con la sua ambientazione. Si parte dal porticciolo (disegnato in pixel-art da una foto, senza persone), poi Salerno, mare, Roma, montagna, spazio, Giappone, New York, Parigi.
 - Difficoltà Principiante, Intermedio e Master.
 - Ondate, pioggia di sfere, cannoncini, formazioni, combo e ripartenza dal livello raggiunto.
 - Le sorprese:
