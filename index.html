@@ -332,8 +332,8 @@ const sfx = {
   surge: () => [392, 523, 659, 784, 1046].forEach((f, i) => tone(f, 0.08, 'triangle', 0.05, i * 0.05)),
   van: () => { tone(392, 0.12, 'square', 0.05); tone(392, 0.12, 'square', 0.05, 0.18); noise(0.3, 400, 0.7, 0.4, 0.05, 'lowpass'); },
   pack: () => { noise(0.08, 600, 1, 0.4, 0, 'lowpass'); tone(R(600, 800), 0.08, 'triangle', 0.06, 0.02, 200); },
-  shot: () => { tone(R(1250, 1400), 0.05, 'square', 0.025, 0, -700); },
-  laser: () => { tone(220, 0.12, 'sawtooth', 0.03, 0, 60); },
+  shot: () => { tone(R(1150, 1300), 0.06, 'square', 0.022, 0, -750); noise(0.03, 4000, 2, 0.08); },
+  plasma: () => { noise(0.5, 2200, 0.7, 0.45, 0, 'highpass'); tone(300, 0.45, 'sawtooth', 0.05, 0, 900); tone(600, 0.35, 'triangle', 0.05, 0.05, 1200); },
   hurt: () => { noise(0.4, 300, 0.7, 0.7, 0, 'lowpass'); [300, 200, 140].forEach((f, i) => tone(f, 0.15, 'sawtooth', 0.07, i * 0.08)); vibrate([80, 40, 80]); },
   catch: () => { tone(660, 0.06, 'triangle', 0.06); tone(990, 0.08, 'triangle', 0.06, 0.05); },
   shield: () => [523, 784, 1046, 1318].forEach((f, i) => tone(f, 0.12, 'triangle', 0.07, i * 0.07)),
@@ -669,7 +669,7 @@ let queued = [];
 //  Scendono più lente; se cadono a terra spariscono senza entrare nella fila.
 // =====================================================================
 const POWERS = {
-  laser: { emoji: '⚡', name: 'LASER', color: '#7fd3ff' },
+  plasma: { emoji: '🌀', name: 'PLASMA', color: '#ff6bff' },
   triplo: { emoji: '✨', name: 'TRIPLO', color: '#ffe066' },
   bomba: { emoji: '💣', name: 'BOMBA', color: '#ff7a59' },
   scopa: { emoji: '🧹', name: 'SCOPA', color: '#7CF5C4' },
@@ -679,18 +679,21 @@ const POWERS = {
 const SLOW_TIME = 6, SLOW_K = 0.35;   // clessidra: 6 secondi a circa un terzo della velocità
 let slowT = 0, slowK = 1;
 const POWER_GAP = 22;          // secondi minimi tra un potenziamento e l'altro
-const LASER_TIME = 7, TRIPLE_TIME = 10;
-let powerCd = 0, laserT = 0, tripleT = 0, laserTick = 0, flashT = 0;
+const TRIPLE_TIME = 10;
+// ARCO DI PLASMA: tre ondate ad arco, larghe, che partono dal razzo e salgono fino in cima facendo esplodere
+// tutto ciò che toccano (non teschio e foto). Una ogni 1,4 secondi; intanto il razzo continua a sparare.
+const PLASMA_WAVES = 3, PLASMA_GAP = 1.4, PLASMA_HALF = 0.95;   // apertura: circa 55 gradi per lato
+let powerCd = 0, plasmaLeft = 0, plasmaCd = 0, arcs = [], tripleT = 0, flashT = 0;
 const scopaCount = () => 2;
 function wantPower() {
-  if (level < 2 || powerCd < POWER_GAP || balls.some(b => b.kind === 'power') || laserT > 0 || slowT > 0) return false;
+  if (level < 2 || powerCd < POWER_GAP || balls.some(b => b.kind === 'power') || plasmaLeft > 0 || slowT > 0) return false;
   const inField = balls.filter(b => b.kind === 'ball').length;
   return groundFill() >= 0.4 || inField >= 5 || ship.lives < SHIP_LIVES;
 }
 function pickPower() {
   // scudo se ne hai perso uno; fila quasi piena: più probabile la scopa; altrimenti armi
   if (ship.lives < SHIP_LIVES && Math.random() < (ship.lives === 1 ? 0.5 : 0.25)) return 'scudo';
-  const others = level >= 3 ? ['laser', 'triplo', 'bomba', 'clessidra'] : ['laser', 'triplo', 'bomba'];
+  const others = level >= 3 ? ['plasma', 'triplo', 'bomba', 'clessidra'] : ['plasma', 'triplo', 'bomba'];
   const pScopa = !landed.length ? 0 : groundFill() >= 0.6 ? 0.6 : 0.2;
   if (Math.random() < pScopa) return 'scopa';
   return others[Math.floor(Math.random() * others.length)];
@@ -705,10 +708,9 @@ function usePower(b) {
   balls.splice(balls.indexOf(b), 1);
   const P = POWERS[b.type];
   burst(b.x, b.y, P.color, 30, 300);
-  if (b.type === 'laser') {
-    laserT = LASER_TIME;
-    banner = { text: 'LASER!', sub: 'UN RAGGIO CONTINUO PER 7 SECONDI', t: 1.6 };
-    sfx.sword();
+  if (b.type === 'plasma') {
+    plasmaLeft = PLASMA_WAVES; plasmaCd = 0;
+    banner = { text: 'ARCO DI PLASMA!', sub: 'TRE ONDATE CHE FANNO ESPLODERE LE SFERE', t: 1.6 };
   } else if (b.type === 'triplo') {
     tripleT = TRIPLE_TIME;
     banner = { text: 'COLPO TRIPLO!', sub: 'TRE COLPI A VENTAGLIO PER 10 SECONDI', t: 1.6 };
@@ -740,17 +742,28 @@ function usePower(b) {
     sfx.broom();
   }
 }
-// il laser: tutto ciò che sta nella colonna sopra la navicella esplode (non attiva teschio e foto)
-function laserSweep() {
-  const lw = laserW() / 2, top = shipTop();
-  for (const b of [...balls]) {
-    if (b.kind !== 'ball' && b.kind !== 'mini' && b.kind !== 'power' && b.kind !== 'pack') continue;
-    if (Math.abs(b.x - ship.x) > b.r + lw || b.y - b.r > top) continue;
-    if (b.kind === 'power') usePower(b); else { pop(b); sfx.slash(); }
-    if (state !== 'play' || mode !== 'normal') return;
+// arco di plasma: parte dalla punta del razzo e si allarga verso l'alto
+function launchArc() {
+  arcs.push({ x: ship.x, y: shipTop() + 6, r: shipW() * 0.4, prev: 0, max: Math.hypot(Math.max(ship.x, W - ship.x), shipTop()) + 40 });
+  flashT = Math.max(flashT, 0.12); shake = Math.max(shake, 6);
+  sfx.plasma();
+}
+function updateArcs(dt) {
+  if (plasmaLeft > 0 && (plasmaCd -= dt) <= 0) { plasmaLeft--; plasmaCd = PLASMA_GAP; launchArc(); }
+  const sp = (groundY() - HUD_H) / 0.85;
+  for (const a of [...arcs]) {
+    a.prev = a.r; a.r += sp * dt;
+    for (const b of [...balls]) {
+      if (b.kind !== 'ball' && b.kind !== 'mini' && b.kind !== 'power' && b.kind !== 'pack') continue;
+      const dx = b.x - a.x, dy = a.y - b.y, dist = Math.hypot(dx, dy);
+      if (dist + b.r < a.prev - 14 || dist - b.r > a.r) continue;          // il fronte dell'onda non la tocca
+      if (Math.abs(Math.atan2(dx, dy)) > PLASMA_HALF + b.r / Math.max(dist, 1)) continue;   // fuori dall'arco
+      if (b.kind === 'power') usePower(b); else { pop(b); sfx.slash(); }
+      if (state !== 'play' || mode !== 'normal') return;
+    }
+    if (a.r > a.max) arcs.splice(arcs.indexOf(a), 1);
   }
 }
-const laserW = () => Math.max(16, shipW() * 0.32);
 function miniLife() { return Math.max(1.8, 3.2 - (level - 1) * 0.25); }
 function bonusTimeNext() { bonusCount++; const t = bonusTime(); bonusCount--; return t; }
 // durata del bonus secondo la difficoltà: Principiante 30 s, Intermedio 25 s, Master 20 s
@@ -764,7 +777,7 @@ function newGame(startLv) {
   score = 0; displayScore = 0; level = 1; sub = 1; cleared = 0; poppedCount = 0; shake = 0;
   spawnTimer = 0.4; mode = 'normal'; bonusCount = 0; bonus = null; cannonFlash = {};
   waveT = 0; assist = 1; calmT = 0; combo = 0; bestCombo = 0; queued = [];
-  powerCd = 0; laserT = 0; tripleT = 0; flashT = 0; slowT = 0; slowK = 1;
+  powerCd = 0; plasmaLeft = 0; arcs = []; tripleT = 0; flashT = 0; slowT = 0; slowK = 1;
   ship = { x: W / 2, tx: null, v: 0, lives: SHIP_LIVES, inv: 0, fireT: 0.3 }; bullets = []; dragId = null;
   skullCd = 0; skullSeen = false; pizzaSeen = false; vanSeen = false; camCd = 30; redT = 0; surgeNext = 20; surgeT = -1;
   level = startLv || diff().start;
@@ -963,7 +976,7 @@ function bonusIntro() {
   landed.forEach((l, i) => { const p = landedPos(i); burst(p.x, p.y, l.color, 8, 160); });
   balls.forEach(b => burst(b.x, b.y, b.color, 8, 160));
   landed = []; balls = []; queued = [];
-  banner = null; introT = 0; state = 'bonusIntro'; laserT = 0; tripleT = 0; bullets = []; slowT = 0; slowK = 1; surgeT = -1; surgeNext = 15;
+  banner = null; introT = 0; state = 'bonusIntro'; plasmaLeft = 0; arcs = []; tripleT = 0; bullets = []; slowT = 0; slowK = 1; surgeT = -1; surgeNext = 15;
   sfx.level();
 }
 function goBonus() { if (introT < 0.8) return; state = 'play'; startBonus(); }   // breve attesa: evita di partire per sbaglio mentre si tocca
@@ -1050,7 +1063,7 @@ function fire() {
   const y = shipTop() + 4, v = bulletV();
   const angles = (tripleT > 0 && mode === 'normal') ? [-0.2, 0, 0.2] : [0];
   for (const a of angles) bullets.push({ x: ship.x, y, vx: Math.sin(a) * v, vy: -Math.cos(a) * v });
-  if (mode === 'bonus') sfx.shot();      // col fuoco automatico niente suono continuo: si sentono solo i colpi a segno
+  if (mode === 'bonus' || BTN()) sfx.shot();      // coi pulsanti e nel bonus si sente lo sparo; col fuoco automatico no
 }
 
 // ---------- Tocco / mouse ----------
@@ -1286,11 +1299,7 @@ function update(dt) {
   for (const q of [...queued]) { q.t -= dt; if (q.t <= 0) { queued.splice(queued.indexOf(q), 1); q.fn(); } }
   // potenziamenti
   powerCd += dt;
-  if (laserT > 0) {
-    laserT = Math.max(0, laserT - realDt);
-    laserSweep(); if (state !== 'play') return;
-    if (laserT === 0) floaters.push({ x: W / 2, y: H * 0.3, text: 'LASER FINITO', t: 1, color: '#7fd3ff' });
-  }
+  if (plasmaLeft > 0 || arcs.length) { updateArcs(realDt); if (state !== 'play') return; }
   if (tripleT > 0) { tripleT = Math.max(0, tripleT - realDt); if (tripleT === 0) floaters.push({ x: W / 2, y: H * 0.3, text: 'COLPO SINGOLO', t: 1, color: '#ffe066' }); }
   if (wantPower()) spawnPower();
   camCd += dt;
@@ -1358,9 +1367,8 @@ function updateShip(dt) {
   if (!goL && !goR) keyHold = 0;
   ship.x = clampShip(ship.x);
   ship.v = dt > 0 ? (ship.x - prev) / dt : 0;
-  // fuoco automatico (non nel bonus e non col laser acceso)
-  // fuoco: automatico, oppure finché si tiene premuto FUOCO coi pulsanti (non nel bonus e non col laser acceso)
-  if (mode === 'normal' && laserT <= 0 && (!BTN() || btnHeld('F'))) { if ((ship.fireT -= dt) <= 0) { ship.fireT = FIRE_GAP; fire(); } }
+  // fuoco: automatico, oppure finché si tiene premuto FUOCO coi pulsanti (nel bonus un colpo alla volta)
+  if (mode === 'normal' && (!BTN() || btnHeld('F'))) { if ((ship.fireT -= dt) <= 0) { ship.fireT = FIRE_GAP; fire(); } }
   // i colpi salgono; ognuno prende la prima cosa che incontra
   for (const u of [...bullets]) {
     const y0 = u.y;
@@ -2378,13 +2386,24 @@ function drawShipArea(time) {
     ctx.fillRect(u.x - 3, u.y - 8, 6, 16);
     ctx.fillStyle = '#ffffff'; ctx.fillRect(u.x - 1, u.y - 6, 2, 12);
   }
-  // laser
-  if (laserT > 0 && mode === 'normal') {
-    const lw = laserW() * (0.85 + 0.15 * Math.sin(time * 40));
-    const g = ctx.createLinearGradient(x - lw / 2, 0, x + lw / 2, 0);
-    g.addColorStop(0, 'rgba(127,211,255,0)'); g.addColorStop(0.3, 'rgba(127,211,255,0.8)'); g.addColorStop(0.5, '#ffffff');
-    g.addColorStop(0.7, 'rgba(127,211,255,0.8)'); g.addColorStop(1, 'rgba(127,211,255,0)');
-    ctx.fillStyle = g; ctx.fillRect(x - lw / 2, HUD_H, lw, top - HUD_H + p * 2);
+  // archi di plasma: fascia luminosa magenta e azzurra con il cuore bianco
+  if (arcs.length && mode === 'normal') {
+    ctx.save(); ctx.lineCap = 'round';
+    for (const a of arcs) {
+      const k = 1 - Math.min(1, a.r / a.max) * 0.6, a0 = -Math.PI / 2 - PLASMA_HALF, a1 = -Math.PI / 2 + PLASMA_HALF;
+      const wob = 1 + 0.15 * Math.sin(time * 40);
+      [[22 * wob, `rgba(255,80,255,${(0.35 * k).toFixed(2)})`], [12, `rgba(120,220,255,${(0.8 * k).toFixed(2)})`], [4, `rgba(255,255,255,${k.toFixed(2)})`]].forEach(([lw, col]) => {
+        ctx.strokeStyle = col; ctx.lineWidth = lw;
+        ctx.beginPath(); ctx.arc(a.x, a.y, a.r, a0, a1); ctx.stroke();
+      });
+      // scintille lungo l'arco
+      ctx.fillStyle = `rgba(255,255,255,${k.toFixed(2)})`;
+      for (let i = 0; i < 9; i++) {
+        const an = a0 + (a1 - a0) * ((i + 0.5 + Math.sin(time * 9 + i) * 0.3) / 9), rr = a.r + Math.sin(time * 30 + i * 2) * 6;
+        ctx.fillRect(a.x + Math.cos(an) * rr - 2, a.y + Math.sin(an) * rr - 2, 4, 4);
+      }
+    }
+    ctx.restore();
   }
   // fiamma del motore
   const fl = p * (2 + Math.abs(Math.sin(time * 30)) * 1.6);
@@ -2465,7 +2484,7 @@ function draw(time) {
     if (mode === 'normal') {
       // tempo rimasto ai potenziamenti attivi
       const bars = [];
-      if (laserT > 0) bars.push(['LASER', laserT, LASER_TIME, '#7fd3ff']);
+      if (plasmaLeft > 0) bars.push(['ARCO DI PLASMA', (plasmaLeft - 1) * PLASMA_GAP + plasmaCd, (PLASMA_WAVES - 1) * PLASMA_GAP, '#ff6bff']);
       if (tripleT > 0) bars.push(['COLPO TRIPLO', tripleT, TRIPLE_TIME, '#ffe066']);
       if (slowT > 0) bars.push(['RALLENTATORE', slowT, SLOW_TIME, '#ffd38a']);
       bars.forEach(([name, t, tot, col], i) => {

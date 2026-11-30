@@ -30,7 +30,7 @@ Gioca qui: https://enzocaravano-gk.github.io/nuclio-blaster/
   - una sfera sbagliata costa tempo e punti.
 
 ## Potenziamenti (dal 2° livello)
-- **Laser**: un raggio continuo per 7 secondi.
+- **Arco di plasma**: tre ondate ad arco, larghe, che partono dal razzo e fanno esplodere tutte le sfere che toccano. Il teschio no.
 - **Colpo triplo**: tre colpi a ventaglio per 10 secondi.
 - **Bomba**: fa esplodere tutte le sfere.
 - **Scopa**: libera 2 posti nella fila a terra.
