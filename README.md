@@ -11,7 +11,7 @@ Gioca qui: https://enzocaravano-gk.github.io/nuclio-blaster/
 - **Telefono e iPad:** sotto il gioco c'è un pannello con ◀ ▶ e un grosso pulsante FUOCO, da tenere premuto per sparare. Nel bonus FUOCO spara un colpo alla volta.
 - **Computer:** usa il mouse oppure le frecce (o A e D). Col tasto V, nel menu o in pausa, scegli la velocità con la tastiera: lenta, media o veloce. Esc o P mettono in pausa.
 - Le sfere che toccano terra riempiono la fila: quando è piena la partita finisce.
-- Se una sfera colpisce la navicella perdi uno dei **3 scudi**, poi hai 2 secondi di invulnerabilità.
+- Se una sfera colpisce la navicella perdi uno dei **3 scudi**, poi hai 2 secondi di invulnerabilità. I razzi rimasti si vedono piccoli sotto il punteggio.
 - Spicchi di pizza, pacchi, sferette e potenziamenti si possono anche **raccogliere** passandoci sotto.
 
 ## Cosa c'è (preso da Ball's Rain)

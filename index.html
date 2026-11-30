@@ -864,12 +864,9 @@ function burst(x, y, color, n, speed = 240) {
 // ---------- Fila a terra ----------
 // la fila a terra ha sempre 10 posti, su qualunque schermo (prima dipendeva dalla larghezza: 15 sul telefono, 30 sul computer)
 const GROUND_SLOTS = 10;
-// i razzi di riserva stanno sul muretto, a destra della fila: la fila si sposta a sinistra se serve spazio
-const lifeQ = () => clamp((GROUND_H - 12) / 17, 1.4, 2.6);
-const livesW = () => lifeQ() * 15 * SHIP_LIVES + 6;
 function rowLayout() {
-  const d = Math.min(LR * 2 + 5, (W - 12 - livesW()) / GROUND_SLOTS);
-  const x0 = Math.max(6, Math.min(W / 2 - d * GROUND_SLOTS / 2, W - livesW() - 6 - d * GROUND_SLOTS));
+  const d = Math.min(LR * 2 + 5, (W - 12) / GROUND_SLOTS);
+  const x0 = Math.max(6, W / 2 - d * GROUND_SLOTS / 2);
   return { d, cap: GROUND_SLOTS, total: GROUND_SLOTS * ROWS, x0 };
 }
 function landedPos(i) {
@@ -2078,6 +2075,10 @@ function hudLevel() {
   if (mode === 'bonus') return { label: `BONUS ${bonusCount}  ${bonus.found}/${BONUS_GOAL}`, prog: bonus.found / BONUS_GOAL, color: '#ffd23f' };
   return { label: `LIVELLO ${level}-${sub}`, prog: cleared / quota(), color: '#7CF5C4' };
 }
+// razzi di riserva: piccoli, sotto il punteggio (quelli persi restano in trasparenza)
+function drawLives(x, y, q) {
+  for (let i = 0; i < SHIP_LIVES; i++) drawShipSprite(x + q * 6.5 + i * q * 15, y + 17 * q, q, i < ship.lives ? 1 : 0.25);
+}
 function drawHUD() {
   const best = highscores.length ? Math.max(highscores[0].score, score) : score;
   const { label, prog, color } = hudLevel();
@@ -2088,6 +2089,7 @@ function drawHUD() {
     text('PUNTI', pad, pad + lab / 2, lab, '#ffe066', 'left', false);
     ctx.save(); ctx.translate(pad, pad + lab + 4 + n / 2); ctx.scale(1 + scorePop * 0.25, 1 + scorePop * 0.25);
     text(String(Math.floor(displayScore)).padStart(6, '0'), 0, 0, n, '#ffffff', 'left'); ctx.restore();
+    drawLives(pad, HUD_H + 3, 0.9);
     text('RECORD', W - pad, pad + lab / 2, lab, '#ff8fd8', 'right', false);
     text(String(best).padStart(6, '0'), W - pad, pad + lab + 4 + n / 2, n, '#ffffff', 'right');
     const side = textW('000000', n) * 1.25 + pad * 3, barW = Math.max(60, W - side * 2), barX = W / 2 - barW / 2;
@@ -2101,6 +2103,7 @@ function drawHUD() {
     ctx.save(); ctx.translate(pad + 10, pad + 14 + lab + big / 2); ctx.scale(1 + scorePop * 0.25, 1 + scorePop * 0.25);
     ctx.shadowColor = '#ffe066'; ctx.shadowBlur = 12 * scorePop;
     text(String(Math.floor(displayScore)).padStart(6, '0'), 0, 0, big, '#ffffff', 'left'); ctx.restore();
+    drawLives(pad + 4, pad + bh + 6, 1.2);
     const rx = W - pad - bw;
     hudBox(rx, pad, bw, bh, '#ff8fd8');
     text('RECORD', rx + 10, pad + 8 + lab / 2, lab, '#ff8fd8', 'left', false);
@@ -2430,11 +2433,6 @@ function drawShipArea(time) {
   if (ship.inv > 0) {
     ctx.strokeStyle = `rgba(155,140,255,${(0.3 + 0.4 * ship.inv / INVULN).toFixed(2)})`; ctx.lineWidth = 3;
     ctx.beginPath(); ctx.ellipse(x, (top + bottom) / 2, shipW() * 0.68, shipH() * 0.72, 0, 0, 6.28); ctx.stroke();
-  }
-  // razzi di riserva: sul muretto in basso a destra, fuori dal campo di gioco (quelli persi restano in trasparenza)
-  if (mode === 'normal') {
-    const q = lifeQ(), by = groundY() + (GROUND_H + 17 * q) / 2;
-    for (let i = 0; i < SHIP_LIVES; i++) drawShipSprite(W - 6 - q * 6.5 - 3 - i * q * 15, by, q, i < ship.lives ? 1 : 0.25);
   }
 }
 
