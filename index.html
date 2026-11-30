@@ -226,13 +226,10 @@ function resize() {
 }
 addEventListener('resize', () => { resize(); if (typeof ship !== 'undefined') { ship.x = clampShip(ship.x); ship.tx = null; } });
 resize();
-// COMANDI su telefono e tablet: 'trascina' (dito ovunque, fuoco automatico) oppure 'pulsanti'
-// (pannello in basso con ◀ ▶ e FUOCO, come una console portatile). Il pannello non copre il gioco: il campo si alza.
-const CTRL_KEY = 'nuclioBlaster_classifica_comandi';
-let ctrlMode = (() => { try { return localStorage.getItem(CTRL_KEY) === 'pulsanti' ? 'pulsanti' : 'trascina'; } catch (e) { return 'trascina'; } })();
-const BTN = () => TOUCH && ctrlMode === 'pulsanti';
+// COMANDI su telefono e tablet: pannello in basso con ◀ ▶ e FUOCO, come una console portatile.
+// Il pannello non copre il gioco: il campo si alza.
+const BTN = () => TOUCH;
 const ctrlH = () => BTN() ? clamp(H * 0.12, 72, 112) : 0;
-function toggleCtrl() { ctrlMode = ctrlMode === 'pulsanti' ? 'trascina' : 'pulsanti'; try { localStorage.setItem(CTRL_KEY, ctrlMode); } catch (e) {} sfx.key(); }
 const groundY = () => H - GROUND_H - ctrlH();
 const radiusFor = size => size === 0 ? BIG_R : size === 1 ? BIG_R * 0.7 : BIG_R * 0.5;
 const miniR = () => Math.max(13, BIG_R * 0.42);
@@ -391,14 +388,14 @@ let bonusCount = 0, bonus = null;
 
 // =====================================================================
 //  NAVICELLA — in basso, si muove solo a destra e a sinistra e spara da sola.
-//  Telefono: trascina il dito in un punto qualsiasi (la navicella segue il movimento, il dito non la copre).
+//  Telefono e tablet: pulsanti ◀ ▶ e FUOCO nel pannello in basso.
 //  Computer: il mouse la guida, oppure le frecce / A e D.
 //  Ha 3 SCUDI: ogni sfera che la colpisce ne toglie uno (poi 2 secondi di invulnerabilità).
 //  Spicchi di pizza, pacchi, sferette e potenziamenti si possono anche RACCOGLIERE passandoci sotto.
 // =====================================================================
 const SHIP_LIVES = 3, FIRE_GAP = 0.16, INVULN = 2;
 let ship = { x: 0, tx: null, v: 0, lives: SHIP_LIVES, inv: 0, fireT: 0 }, bullets = [];
-let keyL = false, keyR = false, dragId = null, dragX = 0;
+let keyL = false, keyR = false;
 const shipW = () => clamp(BIG_R * 1.6, 50, 80);
 const shipH = () => shipW() * 17 / 13;          // il razzo è più alto che largo
 const shipBottom = () => groundY() - 8;
@@ -766,11 +763,13 @@ function updateArcs(dt) {
 }
 function miniLife() { return Math.max(1.8, 3.2 - (level - 1) * 0.25); }
 function bonusTimeNext() { bonusCount++; const t = bonusTime(); bonusCount--; return t; }
-// durata del bonus secondo la difficoltà: Principiante 30 s, Intermedio 25 s, Master 20 s
-function bonusTime() { return [30, 25, 20][diffIdx] || 30; }
-// nel bonus la difficoltà è riconoscere e cercare la sfera: le bolle si muovono un po' più piano (-20%)
-const BONUS_SPEED_MULT = 0.55;   // con la navicella bisogna mirare: bolle più lente che in Ball's Rain
-function bonusSpeed() { return (120 + (bonusCount - 1) * 40) * Math.min(W, H) / 700 * BONUS_SPEED_MULT; }
+// BONUS "TIRO A SEGNO": le 20 sfere scorrono in UNA fila sola, come alla giostra della fiera,
+// così nessuna copre l'altra. Quella da colpire è sempre tra quelle sullo schermo; ne vanno prese BONUS_GOAL.
+// durata secondo la difficoltà: Principiante 35 s, Intermedio 30 s, Master 25 s
+const BONUS_GOAL = 12;
+function bonusTime() { return [35, 30, 25][diffIdx] || 35; }
+// velocità della fila (in sfere al secondo): cresce un po' a ogni bonus e con la difficoltà
+function beltSpeed() { return (0.55 + 0.12 * Math.min(4, bonusCount - 1)) * ([0.85, 1, 1.15][diffIdx] || 1); }
 
 function newGame(startLv) {
   balls = []; landed = []; particles = []; floaters = [];
@@ -778,7 +777,7 @@ function newGame(startLv) {
   spawnTimer = 0.4; mode = 'normal'; bonusCount = 0; bonus = null; cannonFlash = {};
   waveT = 0; assist = 1; calmT = 0; combo = 0; bestCombo = 0; queued = [];
   powerCd = 0; plasmaLeft = 0; arcs = []; tripleT = 0; flashT = 0; slowT = 0; slowK = 1;
-  ship = { x: W / 2, tx: null, v: 0, lives: SHIP_LIVES, inv: 0, fireT: 0.3 }; bullets = []; dragId = null;
+  ship = { x: W / 2, tx: null, v: 0, lives: SHIP_LIVES, inv: 0, fireT: 0.3 }; bullets = [];
   skullCd = 0; skullSeen = false; pizzaSeen = false; vanSeen = false; camCd = 30; redT = 0; surgeNext = 20; surgeT = -1;
   level = startLv || diff().start;
   banner = { text: `LIVELLO ${level}-1`, sub: startLv ? `RIPARTENZA - ${sceneNameFor(level)}` : `${diff().name} - ${sceneNameFor(level)}`, t: 2.4 };
@@ -968,7 +967,7 @@ function nextSub() {
 // ---------- Livello bonus: trova la sfera giusta ----------
 function shuffle(a) { a = a.slice(); for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; }
 function bonusArea() { return { top: bonusBox().y + bonusBox().h + 6, bottom: shipTop() - 14 }; }
-function bonusBox() { const h = COMPACT ? 62 : 80, w = Math.min(380, W - 16); return { x: W / 2 - w / 2, y: HUD_H + 6, w, h }; }
+function bonusBox() { const h = H < 480 ? 48 : COMPACT ? 62 : 80, w = Math.min(380, W - 16); return { x: W / 2 - w / 2, y: HUD_H + 6, w, h }; }
 
 // schermata di avviso: livello completato, sta per arrivare il bonus. Si parte toccando lo schermo
 let introT = 0;
@@ -985,24 +984,50 @@ function startBonus() {
   balls.forEach(b => burst(b.x, b.y, b.color, 8, 160));
   landed = []; balls = []; queued = [];
   mode = 'bonus'; bonusCount++;
-  const area = bonusArea(), r = bubbleR(), sp = bonusSpeed();
-  BONUS_ITEMS.forEach(([emoji, name], id) => {
-    const a = R(0, 6.28);
-    balls.push({ kind: 'bubble', id, emoji, name, r, x: R(r, W - r), y: R(area.top + r, area.bottom - r),
-      vx: Math.cos(a) * sp * R(0.7, 1.3), vy: Math.sin(a) * sp * R(0.7, 1.3), phase: R(0, 6.28), hit: 0, color: '#ffffff' });
+  const r = bubbleR();
+  shuffle(BONUS_ITEMS.map((_, i) => i)).forEach((id, slot) => {
+    const [emoji, name] = BONUS_ITEMS[id];
+    balls.push({ kind: 'bubble', id, emoji, name, r, slot, x: -999, y: 0, vx: 0, vy: 0, phase: R(0, 6.28), hit: 0, color: '#ffffff' });
   });
-  bonus = { order: shuffle(BONUS_ITEMS.map((_, i) => i)), idx: 0, total: bonusTime(), time: bonusTime(), found: 0, flash: 0 };
-  banner = { text: 'LIVELLO BONUS!', sub: 'COLPISCI LA SFERA GIUSTA', t: 2.6 };
+  bonus = { target: -1, total: bonusTime(), time: bonusTime(), found: 0, flash: 0, off: 0, dir: bonusCount % 2 ? 1 : -1 };
+  placeBelt(0); pickTarget();
+  banner = { text: 'LIVELLO BONUS!', sub: 'TIRO A SEGNO: COLPISCI LA SFERA GIUSTA', t: 2.6 };
   sfx.level();
 }
-const bonusTarget = () => BONUS_ITEMS[bonus.order[bonus.idx]];
+const bonusTarget = () => BONUS_ITEMS[bonus.target] || ['', ''];
+// la fila: distanza tra le sfere, lunghezza del giro, altezza
+// se c'è poco spazio in altezza (telefono in orizzontale) le sfere si rimpiccioliscono un po'
+const beltFree = () => { const a = bonusArea(); return a.bottom + 8 - a.top - 16; };
+const beltR = () => Math.min(bubbleR(), Math.max(16, beltFree() / 2));
+const beltGap = () => beltR() * 2.6;
+const beltY = () => bonusArea().top + 16 + beltR() + Math.max(0, beltFree() - 2 * beltR()) * 0.3;
+function placeBelt(dt) {
+  const gap = beltGap(), L = BONUS_ITEMS.length * gap, y0 = beltY();
+  bonus.off = ((bonus.off + bonus.dir * beltSpeed() * gap * dt) % L + L) % L;
+  for (const b of balls) {
+    b.r = beltR();
+    b.x = ((b.slot * gap + bonus.off) % L) - gap;           // da -gap a L-gap: esce da un lato e rientra dall'altro
+    b.y = y0 + Math.sin(b.phase) * b.r * 0.12;
+  }
+}
+// quanto resterà ancora sullo schermo una sfera (in secondi)
+function beltStay(b) { const v = beltSpeed() * beltGap(); return bonus.dir > 0 ? (W - b.r - b.x) / v : (b.x - b.r) / v; }
+// la prossima da colpire: una a caso tra quelle ben visibili che non stanno per uscire
+function pickTarget() {
+  const ok = balls.filter(b => b.x > b.r && b.x < W - b.r && beltStay(b) > 2.2);
+  if (ok.length) { bonus.target = ok[Math.floor(Math.random() * ok.length)].id; return; }
+  // nessuna adatta: quella che entra per prima
+  const L = BONUS_ITEMS.length * beltGap();
+  const wait = b => bonus.dir > 0 ? ((b.r - b.x) % L + L) % L : ((b.x - (W - b.r)) % L + L) % L;
+  bonus.target = balls.reduce((m, b) => (!m || wait(b) < wait(m)) ? b : m, null).id;
+}
 
 function endBonus() {
   for (const b of balls) burst(b.x, b.y, '#dddddd', 8, 140);
   balls = [];
   const found = bonus.found;
-  let msg = `TROVATI ${found}/${BONUS_ITEMS.length}`;
-  if (found === BONUS_ITEMS.length) { score += withDiff(BONUS_PERFECT); scorePop = 1; msg = `PERFETTO! +${withDiff(BONUS_PERFECT)}`; }
+  let msg = `TROVATE ${found}/${BONUS_GOAL}`;
+  if (found === BONUS_GOAL) { score += withDiff(BONUS_PERFECT); scorePop = 1; msg = `PERFETTO! +${withDiff(BONUS_PERFECT)}`; }
   mode = 'normal'; bonus = null;
   level++; sub = 1; cleared = 0; spawnTimer = 1.5; waveT = 0;
   if (NOVITA[level]) msg += ' · ' + NOVITA[level];
@@ -1017,7 +1042,7 @@ const RESUME_KEY = HS_KEY + '_riparti';
 function loadResume() { try { return JSON.parse(localStorage.getItem(RESUME_KEY)) || {}; } catch (e) { return {}; } }
 function saveResume(lv) { const m = loadResume(); m[diff().key] = lv; try { localStorage.setItem(RESUME_KEY, JSON.stringify(m)); } catch (e) {} }
 const resumeLevel = () => { const lv = loadResume()[diff().key] || 0; return lv > diff().start ? lv : 0; };
-let resumeRect = null, ctrlRect = null;
+let resumeRect = null;
 const onResume = (x, y) => resumeRect && x >= resumeRect.x && x <= resumeRect.x + resumeRect.w && y >= resumeRect.y && y <= resumeRect.y + resumeRect.h;
 
 // ---------- Tocco / clic ----------
@@ -1034,14 +1059,13 @@ function ballAt(x, y, pad) {
 // cosa succede quando un colpo (o la navicella stessa) prende qualcosa
 function hitBall(b, byShip = false) {
   if (mode === 'bonus') {
-    if (b.id === bonus.order[bonus.idx]) {
+    if (b.id === bonus.target) {
       balls.splice(balls.indexOf(b), 1);
       score += withDiff(BONUS_POINTS); scorePop = 1; bonus.found++;
       burst(b.x, b.y, '#ffe066', 24);
       floaters.push({ x: b.x, y: b.y, text: '+' + withDiff(BONUS_POINTS), t: 1, color: '#ffe066' });
       sfx.found();
-      bonus.idx++;
-      if (bonus.idx >= bonus.order.length) endBonus();
+      if (bonus.found >= BONUS_GOAL) endBonus(); else pickTarget();
     } else {
       b.hit = 0.3; bonus.time = Math.max(0, bonus.time - BONUS_WRONG_PENALTY); bonus.flash = 0.4;
       const lost = Math.min(score, withDiff(BONUS_WRONG_POINTS));
@@ -1078,11 +1102,10 @@ canvas.addEventListener('pointerdown', e => {
   if (state === 'pause') {
     // ripresa: riparte subito e lo stesso dito può già guidare il razzo
     resumePlay(); ignoreUp = true;
-    if (!BTN()) { dragId = e.pointerId; dragX = p.x; }
     return;
   }
   if (state !== 'play') return;
-  if (p.y < HUD_H || onPauseBtn(p.x, p.y)) { state = 'pause'; ignoreUp = true; dragId = null; ctrlPtr = {}; return; }   // pulsante pausa o barra in alto
+  if (p.y < HUD_H || onPauseBtn(p.x, p.y)) { state = 'pause'; ignoreUp = true; ctrlPtr = {}; return; }   // pulsante pausa o barra in alto
   if (BTN()) {
     if (p.y < H - ctrlH() - 10) return;          // con i pulsanti si comanda solo dal pannello
     const z = ctrlZone(p.x); if (!z) return;
@@ -1091,7 +1114,6 @@ canvas.addEventListener('pointerdown', e => {
     if (z === 'F') ship.fireT = 0;               // il primo colpo parte subito
     return;
   }
-  dragId = e.pointerId; dragX = p.x;            // l'ultimo dito appoggiato guida sempre il razzo
 });
 // pulsanti: quale dito tiene premuto cosa ('L', 'R', 'F')
 let ctrlPtr = {};
@@ -1102,25 +1124,22 @@ function ctrlRects() {
   return { top, L: { x: W * 0.11, y: cy, s: bs }, R: { x: W * 0.34, y: cy, s: bs }, F: { x: W - Math.max(W * 0.13, bs * 0.7), y: cy, r: bs * 0.56 } };
 }
 // alla ripresa si azzera tutto ciò che riguarda i comandi, così niente resta "incastrato"
-function resumePlay() { state = 'play'; dragId = null; ship.tx = null; keyL = keyR = false; ctrlPtr = {}; }
+function resumePlay() { state = 'play'; ship.tx = null; keyL = keyR = false; ctrlPtr = {}; }
 canvas.addEventListener('pointermove', e => {
   if (state !== 'play') return;
   const p = pt(e);
   if (e.pointerType === 'mouse') { ship.tx = clampShip(p.x); return; }        // col mouse la navicella va dove punti
-  if (ctrlPtr[e.pointerId] === 'L' || ctrlPtr[e.pointerId] === 'R') { const z = ctrlZone(p.x); if (z === 'L' || z === 'R') ctrlPtr[e.pointerId] = z; return; }
-  if (e.pointerId !== dragId) return;
-  // col dito: la navicella segue lo spostamento (un po' amplificato), così il dito non la copre
-  ship.tx = clampShip((ship.tx ?? ship.x) + (p.x - dragX) * 1.35);
-  dragX = p.x;
+  // il pollice può scivolare da ◀ a ▶ senza staccarsi
+  if (ctrlPtr[e.pointerId] === 'L' || ctrlPtr[e.pointerId] === 'R') { const z = ctrlZone(p.x); if (z === 'L' || z === 'R') ctrlPtr[e.pointerId] = z; }
 });
-const endDrag = e => { if (e.pointerId === dragId) dragId = null; delete ctrlPtr[e.pointerId]; };
+const endDrag = e => { delete ctrlPtr[e.pointerId]; };
 addEventListener('pointercancel', endDrag);
 canvas.addEventListener('pointerup', e => {
-  const wasDrag = e.pointerId === dragId; endDrag(e);
+  endDrag(e);
   if (state === 'photo') return;
   if (ignoreUp) { ignoreUp = false; return; }
-  if (state === 'play') { if (mode === 'bonus' && (wasDrag || e.pointerType === 'mouse')) fire(); return; }   // bonus: stacca il dito per sparare
-  if (state === 'title') { const r1 = canvas.getBoundingClientRect(), di = diffAt(e.clientX - r1.left, e.clientY - r1.top); if (di >= 0) { setDiff(di); return; } const cx = e.clientX - r1.left, cy = e.clientY - r1.top; if (ctrlRect && cx >= ctrlRect.x && cx <= ctrlRect.x + ctrlRect.w && cy >= ctrlRect.y && cy <= ctrlRect.y + ctrlRect.h) { toggleCtrl(); return; } }
+  if (state === 'play') { if (mode === 'bonus' && e.pointerType === 'mouse') fire(); return; }   // bonus col mouse: clic = un colpo
+  if (state === 'title') { const r1 = canvas.getBoundingClientRect(), di = diffAt(e.clientX - r1.left, e.clientY - r1.top); if (di >= 0) { setDiff(di); return; } }
   if (state === 'intro') { if (introA > 0.3) endIntro(); return; }
   if (state === 'pause') resumePlay();
   else if (state === 'bonusIntro') goBonus();
@@ -1130,7 +1149,7 @@ canvas.addEventListener('pointerup', e => {
   else if (state === 'initials') { if (initials.length === 3) handleKey('Enter'); else openKeyboard(); }
 });
 addEventListener('pointerup', e => { if (e.target !== canvas) endDrag(e); });
-addEventListener('visibilitychange', () => { if (document.hidden && fotoStream) stopCam(); if (document.hidden && state === 'play') state = 'pause'; keyL = keyR = false; dragId = null; });
+addEventListener('visibilitychange', () => { if (document.hidden && fotoStream) stopCam(); if (document.hidden && state === 'play') state = 'pause'; keyL = keyR = false; ctrlPtr = {}; });
 addEventListener('blur', () => { keyL = keyR = false; ctrlPtr = {}; });
 // velocità del razzo con la tastiera: si sceglie col tasto V (nel menu o in pausa) e resta salvata
 const KEY_SPEEDS = [{ name: 'LENTA', k: 0.42 }, { name: 'MEDIA', k: 0.7 }, { name: 'VELOCE', k: 1.0 }];
@@ -1263,16 +1282,11 @@ function update(dt) {
   if (state !== 'play') return;
   if (mode === 'bonus') {
     bonus.time -= dt; bonus.flash = Math.max(0, bonus.flash - dt);
-    const area = bonusArea();
-    for (const b of balls) {
-      if (b.hit > 0) b.hit -= dt;
-      b.phase += dt * 2;
-      b.x += b.vx * dt; b.y += b.vy * dt;
-      if (b.x < b.r) { b.x = b.r; b.vx = Math.abs(b.vx); }
-      if (b.x > W - b.r) { b.x = W - b.r; b.vx = -Math.abs(b.vx); }
-      if (b.y < area.top + b.r) { b.y = area.top + b.r; b.vy = Math.abs(b.vy); }
-      if (b.y > area.bottom - b.r) { b.y = area.bottom - b.r; b.vy = -Math.abs(b.vy); }
-    }
+    for (const b of balls) { if (b.hit > 0) b.hit -= dt; b.phase += dt * 2.5; }
+    placeBelt(dt);
+    // se quella da colpire esce dallo schermo se ne sceglie un'altra
+    const tb = balls.find(b => b.id === bonus.target);
+    if (!tb || tb.x < -tb.r || tb.x > W + tb.r) pickTarget();
     if (bonus.time <= 0) endBonus();
     return;
   }
@@ -2059,7 +2073,7 @@ function hudBox(x, y, w, h, border) {
   ctx.strokeStyle = border; ctx.lineWidth = 3; ctx.stroke();
 }
 function hudLevel() {
-  if (mode === 'bonus') return { label: `BONUS ${bonusCount}  ${bonus.found}/${BONUS_ITEMS.length}`, prog: bonus.found / BONUS_ITEMS.length, color: '#ffd23f' };
+  if (mode === 'bonus') return { label: `BONUS ${bonusCount}  ${bonus.found}/${BONUS_GOAL}`, prog: bonus.found / BONUS_GOAL, color: '#ffd23f' };
   return { label: `LIVELLO ${level}-${sub}`, prog: cleared / quota(), color: '#7CF5C4' };
 }
 function drawHUD() {
@@ -2109,6 +2123,14 @@ function drawBar(x, y, w, h, prog, color) {
   ctx.strokeStyle = '#fff'; ctx.lineWidth = h > 10 ? 3 : 2; roundRect(x, y, w, h, h / 2); ctx.stroke();
 }
 
+// la sbarra della giostra del tiro a segno: strisce bianche e rosse che scorrono con le sfere
+function drawBelt() {
+  const y = beltY() - beltR() - 12, h = 8, st = 24, off = bonus.off % (st * 2);
+  ctx.fillStyle = '#3a1020'; ctx.fillRect(0, y - 2, W, h + 4);
+  for (let x = -st * 2 + off; x < W; x += st * 2) { ctx.fillStyle = '#ff4d6d'; ctx.fillRect(x, y, st, h); ctx.fillStyle = '#ffffff'; ctx.fillRect(x + st, y, st, h); }
+  ctx.fillStyle = 'rgba(255,255,255,0.35)';
+  for (const b of balls) ctx.fillRect(b.x - 1, y + h, 2, b.y - b.r - y - h);   // il filo che regge ogni sfera
+}
 // riquadro del bonus: cosa cercare + tempo rimasto
 function drawBonusBox() {
   const b = bonusBox(), [emoji, name] = bonusTarget();
@@ -2171,7 +2193,7 @@ function drawOverlay(time) {
     if (!tightUI()) drawShipSprite(W / 2, H * 0.1 + s * 9.3, s * 0.17);
     text('NUCLIO E IL SUO RAZZO CONTRO LA PIOGGIA DI SFERE', W / 2, H * 0.1 + s * 7.8 + (tightUI() ? 0 : s * 2.2), s * 0.75, '#ff8fd8');
     const y = H * 0.1 + s * 10 + (tightUI() ? 0 : s * 2.2);
-    text(BTN() ? 'FRECCE PER MUOVERTI, TIENI PREMUTO FUOCO' : TOUCH ? 'TRASCINA IL DITO: IL RAZZO SPARA DA SOLO' : 'MOUSE O FRECCE: IL RAZZO SPARA DA SOLO', W / 2, y, s * 0.75, '#fff');
+    text(BTN() ? 'FRECCE PER MUOVERTI, TIENI PREMUTO FUOCO' : 'MOUSE O FRECCE: IL RAZZO SPARA DA SOLO', W / 2, y, s * 0.75, '#fff');
     text(`SE TI COLPISCONO PERDI UNO SCUDO (NE HAI ${SHIP_LIVES})`, W / 2, y + s * 1.8, s * 0.75, '#fff');
     text('SE LA FILA A TERRA SI RIEMPIE, HAI PERSO', W / 2, y + s * 3.6, s * 0.75, '#ff8a8a');
     const by = y + s * 7.5, r0 = Math.min(BIG_R, W / 12);
@@ -2187,15 +2209,6 @@ function drawOverlay(time) {
     text(TOUCH ? 'TOCCA LA BARRA IN ALTO = PAUSA' : 'ESC O P = PAUSA', W / 2, iy + (tightUI() ? 0 : s * 2), s * 0.7, '#ccc');
     drawDiffButtons(iy + s * 4.6, s);
     if (blinkOn()) text(START, W / 2, iy + s * 8.4, s * 1.1, '#ff8fd8');
-    ctrlRect = null;
-    if (TOUCH) {
-      const label = `COMANDI: ${ctrlMode === 'pulsanti' ? 'PULSANTI' : 'TRASCINA'}  (TOCCA PER CAMBIARE)`, bh = s * 2;
-      const bw = Math.min(W - 20, textW(label, s * 0.7) + s * 2), by = Math.min(iy + s * 11, H - bh / 2 - 6);
-      ctrlRect = { x: W / 2 - bw / 2, y: by - bh / 2, w: bw, h: bh };
-      ctx.fillStyle = 'rgba(0,0,0,0.5)'; roundRect(ctrlRect.x, ctrlRect.y, bw, bh, 10); ctx.fill();
-      ctx.strokeStyle = '#7fd3ff'; ctx.lineWidth = 2; ctx.stroke();
-      text(label, W / 2, by + 1, s * 0.7, '#7fd3ff');
-    }
     if (!TOUCH) text('C = CLASSIFICA   1 2 3 = DIFFICOLTA', W / 2, iy + s * 10.4, s * 0.7, '#ccc');
     if (!TOUCH) text(`V = VELOCITA TASTIERA: ${keySpeed().name}`, W / 2, iy + s * 12, s * 0.7, '#7fd3ff');
   }
@@ -2215,9 +2228,9 @@ function drawOverlay(time) {
     });
     const iy = tightUI() ? y + s * 13 : by + br + s * 2.5;
     text('IL RIQUADRO IN ALTO TI DICE QUALE SFERA COLPIRE', W / 2, iy, s * 0.75, '#ffffff');
-    text(BTN() ? 'FRECCE PER MIRARE, FUOCO PER UN COLPO ALLA VOLTA' : TOUCH ? 'TRASCINA PER MIRARE, STACCA IL DITO PER SPARARE' : 'MIRA COL MOUSE O LE FRECCE, CLIC O SPAZIO PER SPARARE', W / 2, iy - s * 1.8, s * 0.75, '#7fd3ff');
+    text(BTN() ? 'TIRO A SEGNO: FRECCE PER MIRARE, FUOCO = UN COLPO' : 'TIRO A SEGNO: MIRA COL MOUSE O LE FRECCE, CLIC O SPAZIO', W / 2, iy - s * 1.8, s * 0.75, '#7fd3ff');
     text(`HAI ${bonusTimeNext()} SECONDI - SFERA SBAGLIATA = -${BONUS_WRONG_PENALTY} SECONDI E -${withDiff(BONUS_WRONG_POINTS)} PUNTI`, W / 2, iy + s * 1.8, s * 0.75, '#ff8a8a');
-    text(`TROVALE TUTTE: +${withDiff(BONUS_PERFECT)} PUNTI`, W / 2, iy + s * 3.6, s * 0.75, '#ffe066');
+    text(`COLPISCINE ${BONUS_GOAL}: +${withDiff(BONUS_PERFECT)} PUNTI`, W / 2, iy + s * 3.6, s * 0.75, '#ffe066');
     if (introT > 0.8 && blinkOn()) text(TOUCH ? 'TOCCA PER INIZIARE' : 'CLIC O INVIO PER INIZIARE', W / 2, iy + s * 7, s * 1.2, '#ff8fd8');
   }
   if (state === 'intro') {
@@ -2467,6 +2480,7 @@ function draw(time) {
     ctx.fillStyle = g; ctx.beginPath(); ctx.arc(x, y, r, 0, 6.28); ctx.fill();
   });
   if ((state === 'play' || state === 'pause' || state === 'over') && mode === 'normal') drawCannons();
+  if (mode === 'bonus' && bonus && state !== 'title' && state !== 'board') drawBelt();
   if (state !== 'title' && state !== 'board') balls.forEach(b => drawBall(b, time));
   if (state === 'play' || state === 'pause' || state === 'over' || state === 'photo') drawShipArea(time);
   if (state === 'intro') drawIntro(time);

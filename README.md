@@ -7,9 +7,8 @@ Gioca qui: https://enzocaravano-gk.github.io/nuclio-blaster/
 ## Come si gioca
 - All'inizio della partita c'è un'animazione: Nuclio, coi capelli neri, arriva a piedi, sale sul razzo e accende i motori. Toccando lo schermo la si salta.
 - La navicella è un razzo in pixel-art, come quello dello sfondo della Luna.
-- La navicella sta in basso, si muove solo a destra e a sinistra e **spara da sola**.
-- **Telefono e iPad:** trascina il dito in un punto qualsiasi dello schermo. La navicella segue il movimento, così il dito non la copre.
-- **Comandi a pulsanti (opzione per telefono e tablet):** nel menu tocca "COMANDI" per passare dal trascinamento ai pulsanti. Sotto il gioco compare un pannello con ◀ ▶ e un grosso pulsante FUOCO, da tenere premuto per sparare. Nel bonus FUOCO spara un colpo alla volta. La scelta resta salvata.
+- La navicella sta in basso e si muove solo a destra e a sinistra. Al computer spara da sola, sul telefono si spara col pulsante FUOCO.
+- **Telefono e iPad:** sotto il gioco c'è un pannello con ◀ ▶ e un grosso pulsante FUOCO, da tenere premuto per sparare. Nel bonus FUOCO spara un colpo alla volta.
 - **Computer:** usa il mouse oppure le frecce (o A e D). Col tasto V, nel menu o in pausa, scegli la velocità con la tastiera: lenta, media o veloce. Esc o P mettono in pausa.
 - Le sfere che toccano terra riempiono la fila: quando è piena la partita finisce.
 - Se una sfera colpisce la navicella perdi uno dei **3 scudi**, poi hai 2 secondi di invulnerabilità.
@@ -24,9 +23,11 @@ Gioca qui: https://enzocaravano-gk.github.io/nuclio-blaster/
   - furgoncino con i pacchi;
   - teschio (non colpirlo: le sfere piombano a terra);
   - foto ricordo.
-- **Livello bonus:**
-  - colpisci la sfera giusta;
-  - sul telefono trascini per mirare e stacchi il dito per sparare;
+- **Livello bonus, il tiro a segno:**
+  - le 20 sfere con animali e oggetti scorrono in una sola fila, appese a una sbarra come alla fiera, così nessuna copre l'altra;
+  - il riquadro in alto dice quale colpire, ed è sempre una di quelle sullo schermo;
+  - colpiscine 12 prima che finisca il tempo (35, 30 o 25 secondi secondo la difficoltà) per il premio pieno;
+  - a ogni bonus la fila scorre un po' più veloce e cambia verso;
   - una sfera sbagliata costa tempo e punti.
 
 ## Potenziamenti (dal 2° livello)
