@@ -606,7 +606,7 @@ function fotoSave() {
 }
 function fotoClose() {
   stopCam(); fotoHide(); fotoShot = null; fotoBlob = null;
-  if (state === 'photo') state = 'play';
+  if (state === 'photo') resumePlay();
 }
 function wantSkull() {
   return level >= 2 && skullCd >= SKULL_GAP && !balls.some(b => b.kind === 'skull') && balls.filter(b => b.kind === 'ball').length >= 6;
@@ -1043,7 +1043,7 @@ function fire() {
   const y = shipTop() + 4, v = bulletV();
   const angles = (tripleT > 0 && mode === 'normal') ? [-0.2, 0, 0.2] : [0];
   for (const a of angles) bullets.push({ x: ship.x, y, vx: Math.sin(a) * v, vy: -Math.cos(a) * v });
-  sfx.shot();
+  if (mode === 'bonus') sfx.shot();      // col fuoco automatico niente suono continuo: si sentono solo i colpi a segno
 }
 
 // ---------- Tocco / mouse ----------
@@ -1054,11 +1054,19 @@ canvas.addEventListener('touchstart', e => e.preventDefault(), { passive: false 
 canvas.addEventListener('pointerdown', e => {
   e.preventDefault();
   ac();
-  if (state !== 'play') return;
   const p = pt(e);
-  if (p.y < HUD_H || onPauseBtn(p.x, p.y)) { state = 'pause'; ignoreUp = true; return; }   // pulsante pausa o barra in alto
-  if (dragId === null) { dragId = e.pointerId; dragX = p.x; }
+  if (state === 'pause') {
+    // ripresa: riparte subito e lo stesso dito può già guidare il razzo
+    resumePlay(); ignoreUp = true;
+    dragId = e.pointerId; dragX = p.x;
+    return;
+  }
+  if (state !== 'play') return;
+  if (p.y < HUD_H || onPauseBtn(p.x, p.y)) { state = 'pause'; ignoreUp = true; dragId = null; return; }   // pulsante pausa o barra in alto
+  dragId = e.pointerId; dragX = p.x;            // l'ultimo dito appoggiato guida sempre il razzo
 });
+// alla ripresa si azzera tutto ciò che riguarda i comandi, così niente resta "incastrato"
+function resumePlay() { state = 'play'; dragId = null; ship.tx = null; keyL = keyR = false; }
 canvas.addEventListener('pointermove', e => {
   if (state !== 'play') return;
   const p = pt(e);
@@ -1071,13 +1079,13 @@ canvas.addEventListener('pointermove', e => {
 const endDrag = e => { if (e.pointerId === dragId) dragId = null; };
 addEventListener('pointercancel', endDrag);
 canvas.addEventListener('pointerup', e => {
-  if (state === 'photo') return;
   const wasDrag = e.pointerId === dragId; endDrag(e);
+  if (state === 'photo') return;
   if (ignoreUp) { ignoreUp = false; return; }
   if (state === 'play') { if (mode === 'bonus' && (wasDrag || e.pointerType === 'mouse')) fire(); return; }   // bonus: stacca il dito per sparare
   if (state === 'title') { const r1 = canvas.getBoundingClientRect(), di = diffAt(e.clientX - r1.left, e.clientY - r1.top); if (di >= 0) { setDiff(di); return; } }
   if (state === 'intro') { if (introA > 0.3) endIntro(); return; }
-  if (state === 'pause') state = 'play';
+  if (state === 'pause') resumePlay();
   else if (state === 'bonusIntro') goBonus();
   else if (state === 'board' && resumeLevel() && onResume(e.clientX - canvas.getBoundingClientRect().left, e.clientY - canvas.getBoundingClientRect().top)) newGame(resumeLevel());
   else if (state === 'title' || state === 'board') newGame();
@@ -1085,7 +1093,7 @@ canvas.addEventListener('pointerup', e => {
   else if (state === 'initials') { if (initials.length === 3) handleKey('Enter'); else openKeyboard(); }
 });
 addEventListener('pointerup', e => { if (e.target !== canvas) endDrag(e); });
-addEventListener('visibilitychange', () => { if (document.hidden && fotoStream) stopCam(); if (document.hidden && state === 'play') state = 'pause'; keyL = keyR = false; });
+addEventListener('visibilitychange', () => { if (document.hidden && fotoStream) stopCam(); if (document.hidden && state === 'play') state = 'pause'; keyL = keyR = false; dragId = null; });
 addEventListener('blur', () => { keyL = keyR = false; });
 // frecce e A/D: tenute premute muovono la navicella
 const LEFT_KEYS = ['ArrowLeft', 'a', 'A'], RIGHT_KEYS = ['ArrowRight', 'd', 'D'];
@@ -1128,7 +1136,7 @@ function handleKey(k) {
   }
   if (state === 'bonusIntro') { if (k === 'Enter' || k === ' ') goBonus(); return; }
   if (state === 'intro') { if ((k === 'Enter' || k === ' ' || k === 'Escape') && introA > 0.3) endIntro(); return; }
-  if (state === 'pause') { if (k === 'Escape' || k === ' ' || k === 'Enter' || k === 'p' || k === 'P') state = 'play'; return; }
+  if (state === 'pause') { if (k === 'Escape' || k === ' ' || k === 'Enter' || k === 'p' || k === 'P') resumePlay(); return; }
   if (state === 'play') {
     if (LEFT_KEYS.includes(k)) { keyL = true; ship.tx = null; }
     else if (RIGHT_KEYS.includes(k)) { keyR = true; ship.tx = null; }
@@ -1248,7 +1256,6 @@ function update(dt) {
   powerCd += dt;
   if (laserT > 0) {
     laserT = Math.max(0, laserT - realDt);
-    if ((laserTick -= realDt) <= 0) { laserTick = 0.18; sfx.laser(); }
     laserSweep(); if (state !== 'play') return;
     if (laserT === 0) floaters.push({ x: W / 2, y: H * 0.3, text: 'LASER FINITO', t: 1, color: '#7fd3ff' });
   }
