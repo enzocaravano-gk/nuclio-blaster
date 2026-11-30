@@ -226,7 +226,14 @@ function resize() {
 }
 addEventListener('resize', () => { resize(); if (typeof ship !== 'undefined') { ship.x = clampShip(ship.x); ship.tx = null; } });
 resize();
-const groundY = () => H - GROUND_H;
+// COMANDI su telefono e tablet: 'trascina' (dito ovunque, fuoco automatico) oppure 'pulsanti'
+// (pannello in basso con ◀ ▶ e FUOCO, come una console portatile). Il pannello non copre il gioco: il campo si alza.
+const CTRL_KEY = 'nuclioBlaster_classifica_comandi';
+let ctrlMode = (() => { try { return localStorage.getItem(CTRL_KEY) === 'pulsanti' ? 'pulsanti' : 'trascina'; } catch (e) { return 'trascina'; } })();
+const BTN = () => TOUCH && ctrlMode === 'pulsanti';
+const ctrlH = () => BTN() ? clamp(H * 0.12, 72, 112) : 0;
+function toggleCtrl() { ctrlMode = ctrlMode === 'pulsanti' ? 'trascina' : 'pulsanti'; try { localStorage.setItem(CTRL_KEY, ctrlMode); } catch (e) {} sfx.key(); }
+const groundY = () => H - GROUND_H - ctrlH();
 const radiusFor = size => size === 0 ? BIG_R : size === 1 ? BIG_R * 0.7 : BIG_R * 0.5;
 const miniR = () => Math.max(13, BIG_R * 0.42);
 const bubbleR = () => clamp(Math.min(W, H) * 0.062, 26, 46);
@@ -997,7 +1004,7 @@ const RESUME_KEY = HS_KEY + '_riparti';
 function loadResume() { try { return JSON.parse(localStorage.getItem(RESUME_KEY)) || {}; } catch (e) { return {}; } }
 function saveResume(lv) { const m = loadResume(); m[diff().key] = lv; try { localStorage.setItem(RESUME_KEY, JSON.stringify(m)); } catch (e) {} }
 const resumeLevel = () => { const lv = loadResume()[diff().key] || 0; return lv > diff().start ? lv : 0; };
-let resumeRect = null;
+let resumeRect = null, ctrlRect = null;
 const onResume = (x, y) => resumeRect && x >= resumeRect.x && x <= resumeRect.x + resumeRect.w && y >= resumeRect.y && y <= resumeRect.y + resumeRect.h;
 
 // ---------- Tocco / clic ----------
@@ -1058,32 +1065,49 @@ canvas.addEventListener('pointerdown', e => {
   if (state === 'pause') {
     // ripresa: riparte subito e lo stesso dito può già guidare il razzo
     resumePlay(); ignoreUp = true;
-    dragId = e.pointerId; dragX = p.x;
+    if (!BTN()) { dragId = e.pointerId; dragX = p.x; }
     return;
   }
   if (state !== 'play') return;
-  if (p.y < HUD_H || onPauseBtn(p.x, p.y)) { state = 'pause'; ignoreUp = true; dragId = null; return; }   // pulsante pausa o barra in alto
+  if (p.y < HUD_H || onPauseBtn(p.x, p.y)) { state = 'pause'; ignoreUp = true; dragId = null; ctrlPtr = {}; return; }   // pulsante pausa o barra in alto
+  if (BTN()) {
+    if (p.y < H - ctrlH() - 10) return;          // con i pulsanti si comanda solo dal pannello
+    const z = ctrlZone(p.x); if (!z) return;
+    ctrlPtr[e.pointerId] = z;
+    if (z === 'F' && mode === 'bonus') fire();   // nel bonus un colpo per ogni pressione
+    if (z === 'F') ship.fireT = 0;               // il primo colpo parte subito
+    return;
+  }
   dragId = e.pointerId; dragX = p.x;            // l'ultimo dito appoggiato guida sempre il razzo
 });
+// pulsanti: quale dito tiene premuto cosa ('L', 'R', 'F')
+let ctrlPtr = {};
+const btnHeld = z => Object.values(ctrlPtr).includes(z);
+function ctrlZone(x) { return x < W * 0.22 ? 'L' : x < W * 0.46 ? 'R' : x > W * 0.56 ? 'F' : null; }
+function ctrlRects() {
+  const h = ctrlH(), top = H - h, bs = h * 0.74, cy = top + h / 2;
+  return { top, L: { x: W * 0.11, y: cy, s: bs }, R: { x: W * 0.34, y: cy, s: bs }, F: { x: W - Math.max(W * 0.13, bs * 0.7), y: cy, r: bs * 0.56 } };
+}
 // alla ripresa si azzera tutto ciò che riguarda i comandi, così niente resta "incastrato"
-function resumePlay() { state = 'play'; dragId = null; ship.tx = null; keyL = keyR = false; }
+function resumePlay() { state = 'play'; dragId = null; ship.tx = null; keyL = keyR = false; ctrlPtr = {}; }
 canvas.addEventListener('pointermove', e => {
   if (state !== 'play') return;
   const p = pt(e);
   if (e.pointerType === 'mouse') { ship.tx = clampShip(p.x); return; }        // col mouse la navicella va dove punti
+  if (ctrlPtr[e.pointerId] === 'L' || ctrlPtr[e.pointerId] === 'R') { const z = ctrlZone(p.x); if (z === 'L' || z === 'R') ctrlPtr[e.pointerId] = z; return; }
   if (e.pointerId !== dragId) return;
   // col dito: la navicella segue lo spostamento (un po' amplificato), così il dito non la copre
   ship.tx = clampShip((ship.tx ?? ship.x) + (p.x - dragX) * 1.35);
   dragX = p.x;
 });
-const endDrag = e => { if (e.pointerId === dragId) dragId = null; };
+const endDrag = e => { if (e.pointerId === dragId) dragId = null; delete ctrlPtr[e.pointerId]; };
 addEventListener('pointercancel', endDrag);
 canvas.addEventListener('pointerup', e => {
   const wasDrag = e.pointerId === dragId; endDrag(e);
   if (state === 'photo') return;
   if (ignoreUp) { ignoreUp = false; return; }
   if (state === 'play') { if (mode === 'bonus' && (wasDrag || e.pointerType === 'mouse')) fire(); return; }   // bonus: stacca il dito per sparare
-  if (state === 'title') { const r1 = canvas.getBoundingClientRect(), di = diffAt(e.clientX - r1.left, e.clientY - r1.top); if (di >= 0) { setDiff(di); return; } }
+  if (state === 'title') { const r1 = canvas.getBoundingClientRect(), di = diffAt(e.clientX - r1.left, e.clientY - r1.top); if (di >= 0) { setDiff(di); return; } const cx = e.clientX - r1.left, cy = e.clientY - r1.top; if (ctrlRect && cx >= ctrlRect.x && cx <= ctrlRect.x + ctrlRect.w && cy >= ctrlRect.y && cy <= ctrlRect.y + ctrlRect.h) { toggleCtrl(); return; } }
   if (state === 'intro') { if (introA > 0.3) endIntro(); return; }
   if (state === 'pause') resumePlay();
   else if (state === 'bonusIntro') goBonus();
@@ -1094,7 +1118,7 @@ canvas.addEventListener('pointerup', e => {
 });
 addEventListener('pointerup', e => { if (e.target !== canvas) endDrag(e); });
 addEventListener('visibilitychange', () => { if (document.hidden && fotoStream) stopCam(); if (document.hidden && state === 'play') state = 'pause'; keyL = keyR = false; dragId = null; });
-addEventListener('blur', () => { keyL = keyR = false; });
+addEventListener('blur', () => { keyL = keyR = false; ctrlPtr = {}; });
 // velocità del razzo con la tastiera: si sceglie col tasto V (nel menu o in pausa) e resta salvata
 const KEY_SPEEDS = [{ name: 'LENTA', k: 0.42 }, { name: 'MEDIA', k: 0.7 }, { name: 'VELOCE', k: 1.0 }];
 const KEYSPEED_KEY = HS_KEY + '_velocita_tastiera';
@@ -1324,17 +1348,19 @@ function update(dt) {
 function updateShip(dt) {
   ship.inv = Math.max(0, ship.inv - dt);
   const max = shipMaxV(), prev = ship.x;
-  if (keyL || keyR) {
-    // tastiera: velocità scelta dal giocatore, con una partenza dolce per i piccoli aggiustamenti
+  const goL = keyL || btnHeld('L'), goR = keyR || btnHeld('R');
+  if (goL || goR) {
+    // tastiera o pulsanti: velocità scelta (tastiera) o fissa (pulsanti), con una partenza dolce per i piccoli aggiustamenti
     ship.tx = null; keyHold += dt;
     const ramp = Math.min(1, 0.35 + keyHold * 3.5);
-    ship.x += ((keyR ? 1 : 0) - (keyL ? 1 : 0)) * max * keySpeed().k * ramp * dt;
+    ship.x += ((goR ? 1 : 0) - (goL ? 1 : 0)) * max * (keyL || keyR ? keySpeed().k : 0.8) * ramp * dt;
   } else if (ship.tx !== null) { const d = ship.tx - ship.x; ship.x += clamp(d, -max * dt, max * dt); }
-  if (!keyL && !keyR) keyHold = 0;
+  if (!goL && !goR) keyHold = 0;
   ship.x = clampShip(ship.x);
   ship.v = dt > 0 ? (ship.x - prev) / dt : 0;
   // fuoco automatico (non nel bonus e non col laser acceso)
-  if (mode === 'normal' && laserT <= 0) { if ((ship.fireT -= dt) <= 0) { ship.fireT = FIRE_GAP; fire(); } }
+  // fuoco: automatico, oppure finché si tiene premuto FUOCO coi pulsanti (non nel bonus e non col laser acceso)
+  if (mode === 'normal' && laserT <= 0 && (!BTN() || btnHeld('F'))) { if ((ship.fireT -= dt) <= 0) { ship.fireT = FIRE_GAP; fire(); } }
   // i colpi salgono; ognuno prende la prima cosa che incontra
   for (const u of [...bullets]) {
     const y0 = u.y;
@@ -1813,17 +1839,18 @@ for (const k in SFONDI) {
 function drawBackdrop(time) {
   const sc = SCENES[sceneIdx()], im = SFONDI_IMG[sc.name];
   if (!im || !im.complete || !im.naturalWidth) { drawBackground(time); return; }
+  const HB = (state === 'title' || state === 'board') ? H : H - ctrlH();   // sopra il pannello dei pulsanti
   // appoggiata in basso (il muretto fa da pavimento), larga almeno quanto lo schermo e alta almeno il 58%:
   // sul telefono in verticale i lati si tagliano poco e sopra il cielo continua con lo stesso colore
-  const k = Math.max(W / im.naturalWidth, H * 0.58 / im.naturalHeight), iw = im.naturalWidth * k, ih = im.naturalHeight * k;
-  if (ih < H) {
+  const k = Math.max(W / im.naturalWidth, HB * 0.58 / im.naturalHeight), iw = im.naturalWidth * k, ih = im.naturalHeight * k;
+  if (ih < HB) {
     const c = im.sky || [40, 90, 220];
-    const g = ctx.createLinearGradient(0, 0, 0, H - ih);
+    const g = ctx.createLinearGradient(0, 0, 0, HB - ih);
     g.addColorStop(0, `rgb(${c.map(v => v * 0.8 | 0).join(',')})`); g.addColorStop(1, `rgb(${c.join(',')})`);
-    ctx.fillStyle = g; ctx.fillRect(0, 0, W, H - ih + 1);
+    ctx.fillStyle = g; ctx.fillRect(0, 0, W, HB - ih + 1);
   }
   ctx.imageSmoothingEnabled = false;
-  ctx.drawImage(im, (W - iw) / 2, H - ih, iw, ih);
+  ctx.drawImage(im, (W - iw) / 2, HB - ih, iw, ih);
   ctx.imageSmoothingEnabled = true;
   if (!sc.space) {
     // sottolivelli: velo caldo al tramonto, blu scuro di sera e di notte
@@ -2136,7 +2163,7 @@ function drawOverlay(time) {
     if (!tightUI()) drawShipSprite(W / 2, H * 0.1 + s * 9.3, s * 0.17);
     text('NUCLIO E IL SUO RAZZO CONTRO LA PIOGGIA DI SFERE', W / 2, H * 0.1 + s * 7.8 + (tightUI() ? 0 : s * 2.2), s * 0.75, '#ff8fd8');
     const y = H * 0.1 + s * 10 + (tightUI() ? 0 : s * 2.2);
-    text(TOUCH ? 'TRASCINA IL DITO: IL RAZZO SPARA DA SOLO' : 'MOUSE O FRECCE: IL RAZZO SPARA DA SOLO', W / 2, y, s * 0.75, '#fff');
+    text(BTN() ? 'FRECCE PER MUOVERTI, TIENI PREMUTO FUOCO' : TOUCH ? 'TRASCINA IL DITO: IL RAZZO SPARA DA SOLO' : 'MOUSE O FRECCE: IL RAZZO SPARA DA SOLO', W / 2, y, s * 0.75, '#fff');
     text(`SE TI COLPISCONO PERDI UNO SCUDO (NE HAI ${SHIP_LIVES})`, W / 2, y + s * 1.8, s * 0.75, '#fff');
     text('SE LA FILA A TERRA SI RIEMPIE, HAI PERSO', W / 2, y + s * 3.6, s * 0.75, '#ff8a8a');
     const by = y + s * 7.5, r0 = Math.min(BIG_R, W / 12);
@@ -2152,6 +2179,15 @@ function drawOverlay(time) {
     text(TOUCH ? 'TOCCA LA BARRA IN ALTO = PAUSA' : 'ESC O P = PAUSA', W / 2, iy + (tightUI() ? 0 : s * 2), s * 0.7, '#ccc');
     drawDiffButtons(iy + s * 4.6, s);
     if (blinkOn()) text(START, W / 2, iy + s * 8.4, s * 1.1, '#ff8fd8');
+    ctrlRect = null;
+    if (TOUCH) {
+      const label = `COMANDI: ${ctrlMode === 'pulsanti' ? 'PULSANTI' : 'TRASCINA'}  (TOCCA PER CAMBIARE)`, bh = s * 2;
+      const bw = Math.min(W - 20, textW(label, s * 0.7) + s * 2), by = Math.min(iy + s * 11, H - bh / 2 - 6);
+      ctrlRect = { x: W / 2 - bw / 2, y: by - bh / 2, w: bw, h: bh };
+      ctx.fillStyle = 'rgba(0,0,0,0.5)'; roundRect(ctrlRect.x, ctrlRect.y, bw, bh, 10); ctx.fill();
+      ctx.strokeStyle = '#7fd3ff'; ctx.lineWidth = 2; ctx.stroke();
+      text(label, W / 2, by + 1, s * 0.7, '#7fd3ff');
+    }
     if (!TOUCH) text('C = CLASSIFICA   1 2 3 = DIFFICOLTA', W / 2, iy + s * 10.4, s * 0.7, '#ccc');
     if (!TOUCH) text(`V = VELOCITA TASTIERA: ${keySpeed().name}`, W / 2, iy + s * 12, s * 0.7, '#7fd3ff');
   }
@@ -2171,7 +2207,7 @@ function drawOverlay(time) {
     });
     const iy = tightUI() ? y + s * 13 : by + br + s * 2.5;
     text('IL RIQUADRO IN ALTO TI DICE QUALE SFERA COLPIRE', W / 2, iy, s * 0.75, '#ffffff');
-    text(TOUCH ? 'TRASCINA PER MIRARE, STACCA IL DITO PER SPARARE' : 'MIRA COL MOUSE O LE FRECCE, CLIC O SPAZIO PER SPARARE', W / 2, iy - s * 1.8, s * 0.75, '#7fd3ff');
+    text(BTN() ? 'FRECCE PER MIRARE, FUOCO PER UN COLPO ALLA VOLTA' : TOUCH ? 'TRASCINA PER MIRARE, STACCA IL DITO PER SPARARE' : 'MIRA COL MOUSE O LE FRECCE, CLIC O SPAZIO PER SPARARE', W / 2, iy - s * 1.8, s * 0.75, '#7fd3ff');
     text(`HAI ${bonusTimeNext()} SECONDI - SFERA SBAGLIATA = -${BONUS_WRONG_PENALTY} SECONDI E -${withDiff(BONUS_WRONG_POINTS)} PUNTI`, W / 2, iy + s * 1.8, s * 0.75, '#ff8a8a');
     text(`TROVALE TUTTE: +${withDiff(BONUS_PERFECT)} PUNTI`, W / 2, iy + s * 3.6, s * 0.75, '#ffe066');
     if (introT > 0.8 && blinkOn()) text(TOUCH ? 'TOCCA PER INIZIARE' : 'CLIC O INVIO PER INIZIARE', W / 2, iy + s * 7, s * 1.2, '#ff8fd8');
@@ -2368,6 +2404,32 @@ function drawShipArea(time) {
   }
 }
 
+function drawControls() {
+  if (!BTN() || state === 'title' || state === 'board' || state === 'initials') return;
+  const c = ctrlRects(), h = ctrlH();
+  const g = ctx.createLinearGradient(0, c.top, 0, H);
+  g.addColorStop(0, '#2a2a44'); g.addColorStop(1, '#15152a');
+  ctx.fillStyle = g; ctx.fillRect(0, c.top, W, h);
+  ctx.fillStyle = '#4a4a72'; ctx.fillRect(0, c.top, W, 3);
+  // frecce
+  for (const z of ['L', 'R']) {
+    const b = c[z], on = btnHeld(z), x = b.x - b.s / 2, y = b.y - b.s / 2 + (on ? 2 : 0);
+    ctx.fillStyle = '#0c0c18'; roundRect(x, b.y - b.s / 2 + 4, b.s, b.s, 12); ctx.fill();
+    ctx.fillStyle = on ? '#7fd3ff' : '#3c3c60'; roundRect(x, y, b.s, b.s, 12); ctx.fill();
+    ctx.strokeStyle = '#9a9ac8'; ctx.lineWidth = 2; ctx.stroke();
+    const a = b.s * 0.24, d = z === 'L' ? -1 : 1;
+    ctx.fillStyle = on ? '#0c2a40' : '#ffffff';
+    ctx.beginPath(); ctx.moveTo(b.x + d * a, y + b.s / 2); ctx.lineTo(b.x - d * a * 0.8, y + b.s / 2 - a); ctx.lineTo(b.x - d * a * 0.8, y + b.s / 2 + a); ctx.closePath(); ctx.fill();
+  }
+  // FUOCO: grosso bottone rotondo rosso
+  const f = c.F, on = btnHeld('F');
+  ctx.fillStyle = '#3a0a0a'; ctx.beginPath(); ctx.arc(f.x, f.y + 4, f.r, 0, 6.28); ctx.fill();
+  ctx.fillStyle = on ? '#ff8a6a' : '#e2401f'; ctx.beginPath(); ctx.arc(f.x, f.y + (on ? 2 : 0), f.r, 0, 6.28); ctx.fill();
+  ctx.strokeStyle = '#ffd0c0'; ctx.lineWidth = 2; ctx.stroke();
+  ctx.fillStyle = 'rgba(255,255,255,0.35)'; ctx.beginPath(); ctx.ellipse(f.x - f.r * 0.3, f.y - f.r * 0.35 + (on ? 2 : 0), f.r * 0.35, f.r * 0.2, -0.5, 0, 6.28); ctx.fill();
+  text('FUOCO', f.x, f.y + (on ? 2 : 0), Math.max(9, f.r * 0.32), '#ffffff');
+}
+
 function draw(time) {
   ctx.save();
   if (shake > 0) ctx.translate((Math.random() - .5) * shake, (Math.random() - .5) * shake);
@@ -2416,6 +2478,7 @@ function draw(time) {
     }
     drawBanner();
   }
+  drawControls();
   ctx.restore();
   if (redT > 0) { ctx.fillStyle = `rgba(200,0,0,${(redT / 0.5 * 0.4).toFixed(2)})`; ctx.fillRect(0, 0, W, H); }
   if (flashT > 0) { ctx.fillStyle = `rgba(255,240,200,${(flashT / 0.35 * 0.7).toFixed(2)})`; ctx.fillRect(0, 0, W, H); }

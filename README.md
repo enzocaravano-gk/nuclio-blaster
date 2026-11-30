@@ -9,6 +9,7 @@ Gioca qui: https://enzocaravano-gk.github.io/nuclio-blaster/
 - La navicella è un razzo in pixel-art, come quello dello sfondo della Luna.
 - La navicella sta in basso, si muove solo a destra e a sinistra e **spara da sola**.
 - **Telefono e iPad:** trascina il dito in un punto qualsiasi dello schermo. La navicella segue il movimento, così il dito non la copre.
+- **Comandi a pulsanti (opzione per telefono e tablet):** nel menu tocca "COMANDI" per passare dal trascinamento ai pulsanti. Sotto il gioco compare un pannello con ◀ ▶ e un grosso pulsante FUOCO, da tenere premuto per sparare. Nel bonus FUOCO spara un colpo alla volta. La scelta resta salvata.
 - **Computer:** usa il mouse oppure le frecce (o A e D). Col tasto V, nel menu o in pausa, scegli la velocità con la tastiera: lenta, media o veloce. Esc o P mettono in pausa.
 - Le sfere che toccano terra riempiono la fila: quando è piena la partita finisce.
 - Se una sfera colpisce la navicella perdi uno dei **3 scudi**, poi hai 2 secondi di invulnerabilità.
