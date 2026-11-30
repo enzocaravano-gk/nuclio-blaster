@@ -15,7 +15,7 @@ Gioca qui: https://enzocaravano-gk.github.io/nuclio-blaster/
 - Spicchi di pizza, pacchi, sferette e potenziamenti si possono anche **raccogliere** passandoci sotto.
 
 ## Cosa c'è (preso da Ball's Rain)
-- Livelli con 4 sottolivelli ciascuno, ognuno con la sua ambientazione. Si parte dal porticciolo (disegnato in pixel-art da una foto, senza persone), poi Salerno, Amsterdam (canale, case coi frontoni, ponte con le biciclette, mulino e tulipani), Parigi, mare, Roma, montagna, spazio, Giappone e New York.
+- Livelli con 4 sottolivelli ciascuno, ognuno con la sua ambientazione. Si parte dal porticciolo (disegnato in pixel-art da una foto, senza persone), poi Salerno, Amsterdam (vista da un ponte: il canale verso il campanile, le case coi frontoni ai due lati, alberi e case galleggianti), Parigi, mare, Roma, montagna, spazio, Giappone e New York.
 - Difficoltà Principiante, Intermedio e Master.
 - Ondate, pioggia di sfere, cannoncini, formazioni, combo e ripartenza dal livello raggiunto.
 - Le sorprese:
