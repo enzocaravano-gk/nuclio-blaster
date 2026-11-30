@@ -22,10 +22,11 @@ Gioca qui: https://enzocaravano-gk.github.io/nuclio-blaster/
   - pizza a spicchi;
   - furgoncino con i pacchi;
   - teschio (non colpirlo: le sfere piombano a terra);
-  - foto ricordo.
+  - foto ricordo (esce di rado: i colpi la attraversano, si scatta solo se la raccogli passandoci sotto col razzo).
 - **Livello bonus, il tiro a segno:**
   - le 20 sfere con animali e oggetti scorrono in una sola fila, appese a una sbarra come alla fiera, così nessuna copre l'altra;
-  - il riquadro in alto dice quale colpire, ed è sempre una di quelle sullo schermo;
+  - le sfere pendono da fili di lunghezza diversa;
+  - il riquadro in alto dice quale colpire: è una a caso tra quelle sullo schermo, lontana dall'ultima, quindi va cercata;
   - colpiscine 12 prima che finisca il tempo (35, 30 o 25 secondi secondo la difficoltà) per il premio pieno;
   - a ogni bonus la fila scorre un po' più veloce e cambia verso;
   - una sfera sbagliata costa tempo e punti.

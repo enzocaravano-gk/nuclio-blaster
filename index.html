@@ -498,7 +498,8 @@ let vanSeen = false;
 //  conservata dal gioco: esiste solo finché il giocatore la salva/condivide o la scarta.
 //  La fotocamera resta accesa solo per i 3 secondi del conto alla rovescia.
 // =====================================================================
-const CAM_GAP = 75;                     // secondi minimi tra una sfera fotografica e l'altra
+// in Nuclio Blaster i colpi la attraversano: si prende solo passandoci sotto col razzo, ed esce di rado
+const CAM_GAP = 200;                    // secondi minimi tra una sfera fotografica e l'altra
 const FOTO_KEY = HS_KEY + '_foto';      // ricorda solo la scelta: 'si' (usa la fotocamera) o 'no'
 let camCd = 30, fotoShot = null, fotoBlob = null, fotoStream = null;
 const fotoEl = document.getElementById('foto'), fotoBox = document.getElementById('fotoBox');
@@ -509,7 +510,7 @@ function wantCam() { return camCd >= CAM_GAP && !balls.some(b => b.kind === 'cam
 function spawnCam() {
   const r = BIG_R * 0.85;
   balls.push({ kind: 'cam', r, x: R(r + 10, W - r - 10), y: -r, vy: groundY() / (lifeBase() * 1.6), phase: R(0, 6.28), sway: 16, age: 0, hit: 0, color: '#4cc9f0' });
-  camCd = R(-15, 0);
+  camCd = R(-40, 0);
 }
 function fotoShow(html) { fotoBox.innerHTML = html; fotoEl.classList.add('on'); }
 function fotoHide() { fotoEl.classList.remove('on'); fotoBox.innerHTML = ''; }
@@ -778,7 +779,7 @@ function newGame(startLv) {
   waveT = 0; assist = 1; calmT = 0; combo = 0; bestCombo = 0; queued = [];
   powerCd = 0; plasmaLeft = 0; arcs = []; tripleT = 0; flashT = 0; slowT = 0; slowK = 1;
   ship = { x: W / 2, tx: null, v: 0, lives: SHIP_LIVES, inv: 0, fireT: 0.3 }; bullets = [];
-  skullCd = 0; skullSeen = false; pizzaSeen = false; vanSeen = false; camCd = 30; redT = 0; surgeNext = 20; surgeT = -1;
+  skullCd = 0; skullSeen = false; pizzaSeen = false; vanSeen = false; camCd = -60; redT = 0; surgeNext = 20; surgeT = -1;
   level = startLv || diff().start;
   banner = { text: `LIVELLO ${level}-1`, sub: startLv ? `RIPARTENZA - ${sceneNameFor(level)}` : `${diff().name} - ${sceneNameFor(level)}`, t: 2.4 };
   startIntro();
@@ -984,7 +985,7 @@ function startBonus() {
   const r = bubbleR();
   shuffle(BONUS_ITEMS.map((_, i) => i)).forEach((id, slot) => {
     const [emoji, name] = BONUS_ITEMS[id];
-    balls.push({ kind: 'bubble', id, emoji, name, r, slot, x: -999, y: 0, vx: 0, vy: 0, phase: R(0, 6.28), hit: 0, color: '#ffffff' });
+    balls.push({ kind: 'bubble', id, emoji, name, r, slot, hang: (slot * 0.618 + Math.random() * 0.35) % 1, x: -999, y: 0, vx: 0, vy: 0, phase: R(0, 6.28), hit: 0, color: '#ffffff' });
   });
   bonus = { target: -1, total: bonusTime(), time: bonusTime(), found: 0, flash: 0, off: 0, dir: bonusCount % 2 ? 1 : -1 };
   placeBelt(0); pickTarget();
@@ -997,21 +998,27 @@ const bonusTarget = () => BONUS_ITEMS[bonus.target] || ['', ''];
 const beltFree = () => { const a = bonusArea(); return a.bottom + 8 - a.top - 16; };
 const beltR = () => Math.min(bubbleR(), Math.max(16, beltFree() / 2));
 const beltGap = () => beltR() * 2.6;
-const beltY = () => bonusArea().top + 16 + beltR() + Math.max(0, beltFree() - 2 * beltR()) * 0.3;
+// le sfere pendono da fili di lunghezza diversa: la fila non è una riga dritta e bisogna cercarle
+const beltHang = () => Math.min(Math.max(0, beltFree() - 2 * beltR()), beltR() * 3.2);
+const beltY = () => bonusArea().top + 16 + beltR() + beltHang() / 2;
+const railY = () => bonusArea().top + 4;
 function placeBelt(dt) {
   const gap = beltGap(), L = BONUS_ITEMS.length * gap, y0 = beltY();
   bonus.off = ((bonus.off + bonus.dir * beltSpeed() * gap * dt) % L + L) % L;
   for (const b of balls) {
     b.r = beltR();
     b.x = ((b.slot * gap + bonus.off) % L) - gap;           // da -gap a L-gap: esce da un lato e rientra dall'altro
-    b.y = y0 + Math.sin(b.phase) * b.r * 0.12;
+    b.y = y0 + (b.hang - 0.5) * beltHang() + Math.sin(b.phase) * b.r * 0.12;
   }
 }
 // quanto resterà ancora sullo schermo una sfera (in secondi)
 function beltStay(b) { const v = beltSpeed() * beltGap(); return bonus.dir > 0 ? (W - b.r - b.x) / v : (b.x - b.r) / v; }
-// la prossima da colpire: una a caso tra quelle ben visibili che non stanno per uscire
+// la prossima da colpire: una a caso tra quelle sullo schermo che non stanno per uscire,
+// lontana dall'ultima colpita, così non si segue la fila ma bisogna cercarla
 function pickTarget() {
-  const ok = balls.filter(b => b.x > b.r && b.x < W - b.r && beltStay(b) > 2.2);
+  const vis = balls.filter(b => b.x > b.r && b.x < W - b.r && beltStay(b) > 1.4);
+  const far = vis.filter(b => bonus.lastX == null || Math.abs(b.x - bonus.lastX) > beltGap() * 2.5);
+  const ok = far.length ? far : vis;
   if (ok.length) { bonus.target = ok[Math.floor(Math.random() * ok.length)].id; return; }
   // nessuna adatta: quella che entra per prima
   const L = BONUS_ITEMS.length * beltGap();
@@ -1062,6 +1069,7 @@ function hitBall(b, byShip = false) {
       burst(b.x, b.y, '#ffe066', 24);
       floaters.push({ x: b.x, y: b.y, text: '+' + withDiff(BONUS_POINTS), t: 1, color: '#ffe066' });
       sfx.found();
+      bonus.lastX = b.x;
       if (bonus.found >= BONUS_GOAL) endBonus(); else pickTarget();
     } else {
       b.hit = 0.3; bonus.time = Math.max(0, bonus.time - BONUS_WRONG_PENALTY); bonus.flash = 0.4;
@@ -1387,7 +1395,7 @@ function updateShip(dt) {
     if (u.y < HUD_H - 10 || u.x < -10 || u.x > W + 10) { bullets.splice(bullets.indexOf(u), 1); continue; }
     let best = null;
     for (const b of balls) {
-      if (b.kind === 'ball' && b.plummet) continue;
+      if ((b.kind === 'ball' && b.plummet) || b.kind === 'cam') continue;   // la sfera foto la attraversano
       if (Math.abs(b.x - u.x) > b.r + 3) continue;
       if (b.y - b.r > y0 || b.y + b.r < u.y) continue;
       if (!best || b.y > best.y) best = b;
@@ -2130,7 +2138,7 @@ function drawBar(x, y, w, h, prog, color) {
 
 // la sbarra della giostra del tiro a segno: strisce bianche e rosse che scorrono con le sfere
 function drawBelt() {
-  const y = beltY() - beltR() - 12, h = 8, st = 24, off = bonus.off % (st * 2);
+  const y = railY(), h = 8, st = 24, off = bonus.off % (st * 2);
   ctx.fillStyle = '#3a1020'; ctx.fillRect(0, y - 2, W, h + 4);
   for (let x = -st * 2 + off; x < W; x += st * 2) { ctx.fillStyle = '#ff4d6d'; ctx.fillRect(x, y, st, h); ctx.fillStyle = '#ffffff'; ctx.fillRect(x + st, y, st, h); }
   ctx.fillStyle = 'rgba(255,255,255,0.35)';
