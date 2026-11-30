@@ -1,0 +1,2325 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover, interactive-widget=resizes-content">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="theme-color" content="#000000">
+<title>Nuclio Blaster</title>
+<style>
+  html, body {
+    margin: 0; padding: 0; overflow: hidden; background: #000;
+    height: 100%; touch-action: none;
+    -webkit-user-select: none; user-select: none; -webkit-tap-highlight-color: transparent;
+  }
+  /* aree sicure di iPhone e iPad: niente sotto la tacca, l'isola o la barra della home */
+  body { display: flex; flex-direction: column; height: 100dvh; box-sizing: border-box;
+    padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left); }
+  body.kbfix { position: fixed; left: 0; right: 0; top: 0; }
+  #stage { position: relative; flex: 1; min-height: 0; }
+  canvas { position: absolute; inset: 0; display: block; }
+  /* campo invisibile: serve solo per scrivere le iniziali in classifica sul telefono */
+  #ti {
+    position: fixed; left: 0; bottom: 0; width: 1px; height: 1px;
+    opacity: 0; border: 0; padding: 0; margin: 0; font-size: 16px;
+    caret-color: transparent; background: transparent; color: transparent;
+  }
+  /* foto ricordo: schermata sopra il gioco (tutto locale, niente caratteri esterni) */
+  #foto { position: fixed; inset: 0; z-index: 50; display: none; align-items: center; justify-content: center;
+    background: rgba(8,6,24,0.88); color: #fff; font-family: system-ui, -apple-system, sans-serif; text-align: center;
+    padding: calc(16px + env(safe-area-inset-top)) 16px calc(16px + env(safe-area-inset-bottom)); box-sizing: border-box; }
+  #foto.on { display: flex; }
+  #foto .box { max-width: 420px; width: 100%; max-height: 100%; overflow: auto; }
+  #foto h2 { margin: 0 0 10px; font-size: 24px; color: #ffe066; }
+  #foto p { margin: 0 0 12px; font-size: 15px; line-height: 1.4; }
+  #foto .nota { font-size: 13px; color: #9fe8ff; }
+  #foto button { display: block; width: 100%; margin: 8px 0; padding: 14px; border: 0; border-radius: 14px;
+    font: 600 17px system-ui, -apple-system, sans-serif; color: #2a1a00; background: #ffe066; }
+  #foto button.sec { background: rgba(255,255,255,0.15); color: #fff; }
+  #foto img { width: 100%; max-height: 55vh; object-fit: contain; border-radius: 12px; border: 3px solid #fff; margin-bottom: 8px; }
+  #foto video { width: 200px; height: 200px; object-fit: cover; border-radius: 50%; border: 4px solid #fff; transform: scaleX(-1); background: #000; }
+  #foto .conta { font-size: 64px; font-weight: 800; color: #ffe066; margin: 8px 0; }
+</style>
+</head>
+<body>
+<div id="stage"><canvas id="c"></canvas></div>
+<div id="foto"><div class="box" id="fotoBox"></div></div>
+<input id="ti" type="text" autocomplete="off" autocorrect="off" autocapitalize="characters" spellcheck="false" enterkeyhint="done" aria-label="Iniziali">
+<script>
+// =====================================================================
+//  NUCLIO BLASTER — una navicella anni '90 contro la pioggia di sfere
+// =====================================================================
+
+// Safari su iPhone: se il colore di riempimento è una sfumatura (o semitrasparente) disegna le emoji come sagome.
+// Per questo prima di ogni emoji si imposta un nero pieno: le emoji a colori lo ignorano.
+const EMOJI_FONT = '"Apple Color Emoji", "Segoe UI Emoji", "Noto Color Emoji", sans-serif';
+const HS_KEY = 'nuclioBlaster_classifica';
+const HS_MAX = 10;
+const SUBLEVELS = 4;
+const POINTS = [5, 10, 15];          // grande, media, piccola
+const MINI_POINTS = 15;              // sferette nate da una sfera speciale
+const SPECIAL_POINTS = 10;
+const BONUS_POINTS = 20;
+const BONUS_PERFECT = 300;
+const BONUS_WRONG_POINTS = 10;         // punti tolti se tocchi la sfera sbagliata nel bonus
+const BONUS_WRONG_PENALTY = 2;       // secondi tolti se tocchi la sfera sbagliata nel bonus
+
+const qs = new URLSearchParams(location.search);
+const TOUCH = qs.has('touch') ? qs.get('touch') !== '0'
+            : (navigator.maxTouchPoints > 0 || 'ontouchstart' in window || matchMedia('(pointer: coarse)').matches);
+
+const BALL_COLORS = ['#ff4d6d', '#ffb703', '#06d6a0', '#4cc9f0', '#9b5de5', '#f15bb5', '#ff7b00', '#80ed99'];
+
+// ---------- 20 tra animali e oggetti del livello bonus ----------
+const BONUS_ITEMS = [
+  ['🐶', 'CANE'], ['🐱', 'GATTO'], ['🐰', 'CONIGLIO'], ['🦊', 'VOLPE'], ['🐻', 'ORSO'],
+  ['🐼', 'PANDA'], ['🐸', 'RANA'], ['🐵', 'SCIMMIA'], ['🐧', 'PINGUINO'], ['🦁', 'LEONE'],
+  ['✂️', 'FORBICI'], ['🔑', 'CHIAVE'], ['☂️', 'OMBRELLO'], ['💡', 'LAMPADINA'], ['⚽', 'PALLONE'],
+  ['🎸', 'CHITARRA'], ['🎁', 'REGALO'], ['⏰', 'SVEGLIA'], ['📷', 'FOTOCAMERA'], ['🚲', 'BICI'],
+];
+
+// ---------- Temi di sfondo (città): 4 sottolivelli + bonus ----------
+const THEMES = [
+  { name: 'GIORNO',     top: '#5ec8ff', bot: '#d8f3ff', far: '#9fb7d0', near: '#5f7690', ground: '#4a4f5a',
+    sun: { y: 0.15, color: '#fff27a', alpha: 1 }, moon: 0, stars: 0, win: 0 },
+  { name: 'TRAMONTO',   top: '#ff8a5c', bot: '#ffd6a0', far: '#b07a8a', near: '#6b4a66', ground: '#3b3340',
+    sun: { y: 0.5, color: '#ff5a2a', alpha: 1 }, moon: 0, stars: 0.1, win: 0.25 },
+  { name: 'SERA',       top: '#2a2f6e', bot: '#a0688f', far: '#3d3a6a', near: '#262648', ground: '#24222e',
+    sun: { y: 0.8, color: '#ff4f5a', alpha: 0.4 }, moon: 0.4, stars: 0.6, win: 0.75 },
+  { name: 'NOTTE',      top: '#02040e', bot: '#121a3c', far: '#141a33', near: '#0b0f22', ground: '#121218',
+    sun: { y: 1.1, color: '#ff4f5a', alpha: 0 }, moon: 1, stars: 1, win: 1 },
+  { name: 'BONUS',      top: '#ff9ad5', bot: '#fff1a8', far: '#c48ad9', near: '#8a5ab8', ground: '#5a3f7a',
+    sun: { y: 0.2, color: '#ffffff', alpha: 0.5 }, moon: 0, stars: 0.4, win: 0.4 },
+];
+const hex2rgb = h => [parseInt(h.slice(1,3),16), parseInt(h.slice(3,5),16), parseInt(h.slice(5,7),16)];
+const rgb = c => `rgb(${c[0]|0},${c[1]|0},${c[2]|0})`;
+const lerp = (a, b, t) => a + (b - a) * t;
+const lerpC = (a, b, t) => [lerp(a[0],b[0],t), lerp(a[1],b[1],t), lerp(a[2],b[2],t)];
+const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+const COLOR_KEYS = ['top', 'bot', 'far', 'near', 'ground'];
+const NUM_THEMES = THEMES.map(t => {
+  const o = {};
+  COLOR_KEYS.forEach(k => o[k] = hex2rgb(t[k]));
+  o.sunY = t.sun.y; o.sunC = hex2rgb(t.sun.color); o.sunA = t.sun.alpha; o.moon = t.moon; o.stars = t.stars; o.win = t.win;
+  return o;
+});
+let bg = JSON.parse(JSON.stringify(NUM_THEMES[0]));
+
+// ---------- Font pixel 5x7 disegnato a mano (nessun font esterno) ----------
+const GLYPH_SRC = {
+  A:'.###.#...##...#######...##...##...#', B:'####.#...##...#####.#...##...#####.',
+  C:'.###.#...##....#....#....#...#.###.', D:'####.#...##...##...##...##...#####.',
+  E:'######....#....####.#....#....#####', F:'######....#....####.#....#....#....',
+  G:'.###.#...##....#.####...##...#.####', H:'#...##...##...#######...##...##...#',
+  I:'.###...#....#....#....#....#...###.', J:'..###...#....#....#.#..#.#..#..##..',
+  K:'#...##..#.#.#..##...#.#..#..#.#...#', L:'#....#....#....#....#....#....#####',
+  M:'#...###.###.#.##.#.##...##...##...#', N:'#...###..##.#.##..###...##...##...#',
+  O:'.###.#...##...##...##...##...#.###.', P:'####.#...##...#####.#....#....#....',
+  Q:'.###.#...##...##...##.#.##..#..##.#', R:'####.#...##...#####.#.#..#..#.#...#',
+  S:'.#####....#.....###.....#....#####.', T:'#####..#....#....#....#....#....#..',
+  U:'#...##...##...##...##...##...#.###.', V:'#...##...##...##...##...#.#.#...#..',
+  W:'#...##...##...##.#.##.#.##.#.#.#.#.', X:'#...##...#.#.#...#...#.#.#...##...#',
+  Y:'#...##...#.#.#...#....#....#....#..', Z:'#####....#...#...#...#...#....#####',
+  '0':'.###.#...##..###.#.###..##...#.###.', '1':'..#...##....#....#....#....#...###.',
+  '2':'.###.#...#....#...#...#...#...#####', '3':'####.....#....#.###.....#....#####.',
+  '4':'...#...##..#.#.#..#.#####...#....#.', '5':'######....####.....#....##...#.###.',
+  '6':'.###.#....#....####.#...##...#.###.', '7':'#####....#...#...#...#....#....#...',
+  '8':'.###.#...##...#.###.#...##...#.###.', '9':'.###.#...##...#.####....#....#.###.',
+  ' ':'...................................', ':':'.......#....#.........#....#.......',
+  '!':'..#....#....#....#....#.........#..', '%':'##..###..#...#...#...#...#..###..##',
+  '+':'.......#....#..#####..#....#.......', '-':'...............#####...............',
+  '.':'..............................##...', ',':'.........................##....#...',
+  '/':'....#....#...#...#...#...#....#....', '=':'..........#####.....#####..........',
+  '_':'..............................#####', '?':'.###.#...#....#...#...#.........#..',
+  "'":'..#....#...#.......................', '(':'...#...#...#....#....#.....#.....#.',
+  ')':'.#.....#.....#....#....#...#...#...',
+};
+const GLYPHS = {};
+for (const k in GLYPH_SRC) {
+  const px = [];
+  [...GLYPH_SRC[k]].forEach((c, i) => { if (c === '#') px.push([i % 5, (i / 5) | 0]); });
+  GLYPHS[k] = px;
+}
+const measureCtx = document.createElement('canvas').getContext('2d');
+function fallbackW(ch, size) { measureCtx.font = `${size}px ${EMOJI_FONT}`; return measureCtx.measureText(ch).width + size / 7; }
+// larghezza di una stringa: ogni carattere = 5 pixel + 1 di spazio (pixel = size/7)
+function textW(str, size) {
+  const cell = size / 7;
+  let w = 0;
+  for (const ch of str) w += GLYPHS[ch.toUpperCase()] ? cell * 6 : fallbackW(ch, size);
+  return Math.max(0, w - cell);
+}
+// le scritte vengono disegnate una volta su un canvas nascosto e poi riutilizzate
+const strCache = new Map();
+function renderStr(str, size, color, outline) {
+  const key = str + '|' + size.toFixed(1) + '|' + color + '|' + (outline ? 1 : 0) + '|' + DPR;
+  let c = strCache.get(key);
+  if (c) return c;
+  if (strCache.size > 600) strCache.clear();
+  const cell = size / 7, o = outline ? Math.max(1.5, cell * 0.9) : 0;
+  const w = textW(str, size) + o * 2, h = size + o * 2;
+  c = document.createElement('canvas');
+  c.width = Math.ceil(w * DPR) + 1; c.height = Math.ceil(h * DPR) + 1;
+  const g = c.getContext('2d');
+  const pass = (col, grow) => {
+    g.fillStyle = col;
+    let x = o;
+    for (const ch of str) {
+      const gl = GLYPHS[ch.toUpperCase()];
+      if (gl) {
+        for (const [cx, cy] of gl) {
+          const x1 = Math.round((x + cx * cell - grow) * DPR), y1 = Math.round((o + cy * cell - grow) * DPR);
+          const x2 = Math.round((x + (cx + 1) * cell + grow) * DPR), y2 = Math.round((o + (cy + 1) * cell + grow) * DPR);
+          g.fillRect(x1, y1, x2 - x1, y2 - y1);
+        }
+        x += cell * 6;
+      } else {
+        if (!grow) {
+          g.font = `${size * DPR}px ${EMOJI_FONT}`; g.textBaseline = 'middle';
+          g.fillText(ch, x * DPR, (o + size / 2) * DPR);
+        }
+        x += fallbackW(ch, size);
+      }
+    }
+  };
+  if (outline) pass('rgba(0,0,0,0.85)', o);
+  pass(color, 0);
+  c.o = o; c.cw = c.width / DPR; c.ch = c.height / DPR;
+  strCache.set(key, c);
+  return c;
+}
+// disegna la stringa con l'angolo in alto a sinistra in (x, y)
+function blitStr(str, x, y, size, color, outline) {
+  const c = renderStr(str, size, color, outline);
+  ctx.drawImage(c, x - c.o, y - c.o, c.cw, c.ch);
+}
+
+
+// ---------- Canvas ----------
+const stage = document.getElementById('stage');
+const canvas = document.getElementById('c');
+const ctx = canvas.getContext('2d');
+let W = 0, H = 0, DPR = 1, FS = 16, COMPACT = false, ROWS = 1, GROUND_H = 60, LR = 10, BIG_R = 40, HUD_H = 40;
+let lastSize = '';
+function resize() {
+  const size = stage.clientWidth + 'x' + stage.clientHeight + '@' + (window.devicePixelRatio || 1);
+  if (size === lastSize) return;
+  lastSize = size;
+  const oldW = W, oldGround = H ? H - GROUND_H : 0;
+  DPR = window.devicePixelRatio || 1;
+  W = stage.clientWidth; H = stage.clientHeight;
+  canvas.width = W * DPR; canvas.height = H * DPR;
+  canvas.style.width = W + 'px'; canvas.style.height = H + 'px';
+  ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
+  COMPACT = W < 700;
+  FS = Math.max(16, Math.min(26, Math.round(Math.min(W / 55, H / 32))));
+  BIG_R = clamp(Math.min(W, H) * 0.075, 30, 56);
+  LR = Math.max(11, Math.round(BIG_R * 0.36));   // sfere a terra un po' più grandi: la fila ha 10 posti
+  ROWS = 1;                                  // una sola fila a terra, anche su telefono
+  GROUND_H = ROWS * (LR * 2 + 6) + 22;
+  HUD_H = (COMPACT || H < 620) ? 36 : 96;
+  if (oldW && typeof balls !== 'undefined') {
+    const kx = W / oldW, ky = (H - GROUND_H) / oldGround;
+    for (const b of balls) { b.x *= kx; b.y *= ky; b.vy *= ky; if (b.g) b.g *= ky; b.vx = (b.vx || 0) * kx; b.r = b.kind === 'ball' ? radiusFor(b.size) : b.kind === 'mini' ? miniR() : b.kind === 'power' ? BIG_R * 0.85 : b.kind === 'skull' ? BIG_R * 0.8 : b.kind === 'pack' ? miniR() * 1.3 : b.kind === 'cam' ? BIG_R * 0.85 : bubbleR(); }
+  }
+}
+addEventListener('resize', () => { resize(); if (typeof ship !== 'undefined') { ship.x = clampShip(ship.x); ship.tx = null; } });
+resize();
+const groundY = () => H - GROUND_H;
+const radiusFor = size => size === 0 ? BIG_R : size === 1 ? BIG_R * 0.7 : BIG_R * 0.5;
+const miniR = () => Math.max(13, BIG_R * 0.42);
+const bubbleR = () => clamp(Math.min(W, H) * 0.062, 26, 46);
+
+const STARS = Array.from({ length: 140 }, () => ({ x: Math.random(), y: Math.random() * 0.7, r: Math.random() * 1.6 + 0.4, p: Math.random() * 6.28 }));
+// città: due file di palazzi generate una volta sola (coordinate relative allo schermo)
+function genCity(wmin, wmax, hmin, hmax) {
+  const list = [];
+  let x = -0.02;
+  while (x < 1.02) {
+    const w = wmin + Math.random() * (wmax - wmin), h = hmin + Math.random() * (hmax - hmin);
+    const cols = Math.max(2, Math.round(w * 45)), rows = Math.max(2, Math.round(h * 28));
+    list.push({ x, w, h, cols, rows, wins: Array.from({ length: cols * rows }, () => Math.random() < 0.55), antenna: Math.random() < 0.3 });
+    x += w + 0.006;
+  }
+  return list;
+}
+const CITY_FAR = genCity(0.05, 0.1, 0.16, 0.34);
+const CITY_NEAR = genCity(0.07, 0.13, 0.07, 0.2);
+
+// ---------- Audio sintetizzato ----------
+let actx = null, noiseBuf = null;
+function ac() {
+  if (!actx) {
+    actx = new (window.AudioContext || window.webkitAudioContext)();
+    const len = actx.sampleRate * 0.5;
+    noiseBuf = actx.createBuffer(1, len, actx.sampleRate);
+    const d = noiseBuf.getChannelData(0);
+    for (let i = 0; i < len; i++) d[i] = Math.random() * 2 - 1;
+  }
+  if (actx.state !== 'running') actx.resume();      // 'suspended', o 'interrupted' su iPhone/iPad
+  return actx;
+}
+// iPhone e iPad: l'audio parte solo dopo un tocco completo (quando il dito si alza) o un tasto,
+// non al primo contatto col dito. Ad ogni tocco lo si riattiva, anche se iOS l'ha sospeso
+// (una chiamata, l'app in secondo piano). La prima volta suona un istante di silenzio per sbloccarlo.
+let audioUnlocked = false;
+function unlockAudio() {
+  try {
+    const a = ac();
+    if (a.state !== 'running') a.resume();
+    if (!audioUnlocked) {
+      const s = a.createBufferSource(); s.buffer = a.createBuffer(1, 1, 22050);
+      s.connect(a.destination); s.start(0); audioUnlocked = true;
+    }
+  } catch (e) {}
+}
+['pointerup', 'touchend', 'click', 'keydown'].forEach(ev => addEventListener(ev, unlockAudio, { capture: true, passive: true }));
+function noise(dur, freq, q, vol, when = 0, type = 'bandpass') {
+  try {
+    const a = ac(), t = a.currentTime + when;
+    const s = a.createBufferSource(); s.buffer = noiseBuf;
+    const f = a.createBiquadFilter(); f.type = type; f.frequency.value = freq; f.Q.value = q;
+    const g = a.createGain();
+    g.gain.setValueAtTime(vol, t);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+    s.connect(f); f.connect(g); g.connect(a.destination);
+    s.start(t, Math.random() * 0.4); s.stop(t + dur + 0.02);
+  } catch (e) {}
+}
+function tone(freq, dur, type = 'sine', vol = 0.05, when = 0, slide = 0) {
+  try {
+    const a = ac(), t = a.currentTime + when;
+    const o = a.createOscillator(), g = a.createGain();
+    o.type = type; o.frequency.setValueAtTime(freq, t);
+    if (slide) o.frequency.exponentialRampToValueAtTime(Math.max(30, freq + slide), t + dur);
+    g.gain.setValueAtTime(vol, t);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+    o.connect(g); g.connect(a.destination);
+    o.start(t); o.stop(t + dur + 0.02);
+  } catch (e) {}
+}
+const r = (a, b) => a + Math.random() * (b - a);
+const vibrate = ms => { try { navigator.vibrate && navigator.vibrate(ms); } catch (e) {} };
+
+const R = (a, b) => a + Math.random() * (b - a);
+const sfx = {
+  cannon: () => { noise(0.18, 180, 0.8, 0.5, 0, 'lowpass'); tone(90, 0.15, 'triangle', 0.1, 0, -40); },
+  pop: s => { tone(300 + s * 220, 0.12, 'sine', 0.14, 0, 500 + s * 300); noise(0.06, 1800 + s * 900, 1.2, 0.35); },
+  mini: () => { tone(R(900, 1250), 0.07, 'square', 0.04, 0, 500); noise(0.04, 3500, 2, 0.2); },
+  special: () => { [880, 1175, 1568, 2093].forEach((f, i) => tone(f, 0.14, 'triangle', 0.07, i * 0.05)); noise(0.1, 2500, 1, 0.3); },
+  land: () => { noise(0.2, 250, 1, 0.5, 0, 'lowpass'); tone(70, 0.2, 'triangle', 0.12, 0, -20); vibrate(50); },
+  level: () => [523, 659, 784, 1046].forEach((f, i) => tone(f, 0.12, 'square', 0.05, i * 0.11)),
+  found: () => { tone(1046, 0.1, 'square', 0.06); tone(1568, 0.18, 'square', 0.06, 0.08); },
+  wrong: () => { tone(150, 0.2, 'sawtooth', 0.07); vibrate(40); },
+  key: () => noise(0.02, 3000, 2, 0.3),
+  combo: m => [659, 880, 1175, 1568].slice(0, m).forEach((f, i) => tone(f, 0.1, 'square', 0.05, i * 0.07)),
+  powerIn: () => [784, 988, 1175].forEach((f, i) => tone(f, 0.12, 'triangle', 0.06, i * 0.08)),
+  sword: () => { noise(0.35, 2500, 0.8, 0.5, 0, 'highpass'); tone(1400, 0.3, 'sawtooth', 0.04, 0, 900); },
+  slash: () => { noise(0.08, 4000, 1.5, 0.3, 0, 'highpass'); tone(R(1300, 1700), 0.06, 'square', 0.03, 0, -400); },
+  boom: () => { noise(0.9, 120, 0.7, 0.9, 0, 'lowpass'); tone(55, 0.7, 'sine', 0.25, 0, -30); vibrate([60, 40, 120]); },
+  broom: () => { noise(0.4, 1500, 0.6, 0.4); [523, 784, 1046].forEach((f, i) => tone(f, 0.1, 'triangle', 0.06, 0.1 + i * 0.07)); },
+  slow: () => [880, 740, 587, 440, 330].forEach((f, i) => tone(f, 0.22, 'sine', 0.07, i * 0.09, -60)),
+  skullIn: () => { tone(110, 0.4, 'sawtooth', 0.05, 0, -20); tone(104, 0.4, 'sawtooth', 0.05, 0.05, -20); },
+  skull: () => { [330, 262, 196, 131, 98].forEach((f, i) => tone(f, 0.25, 'sawtooth', 0.07, i * 0.08)); noise(0.6, 150, 0.7, 0.6, 0, 'lowpass'); vibrate([100, 50, 200]); },
+  surge: () => [392, 523, 659, 784, 1046].forEach((f, i) => tone(f, 0.08, 'triangle', 0.05, i * 0.05)),
+  van: () => { tone(392, 0.12, 'square', 0.05); tone(392, 0.12, 'square', 0.05, 0.18); noise(0.3, 400, 0.7, 0.4, 0.05, 'lowpass'); },
+  pack: () => { noise(0.08, 600, 1, 0.4, 0, 'lowpass'); tone(R(600, 800), 0.08, 'triangle', 0.06, 0.02, 200); },
+  shot: () => { tone(R(1250, 1400), 0.05, 'square', 0.025, 0, -700); },
+  laser: () => { tone(220, 0.12, 'sawtooth', 0.03, 0, 60); },
+  hurt: () => { noise(0.4, 300, 0.7, 0.7, 0, 'lowpass'); [300, 200, 140].forEach((f, i) => tone(f, 0.15, 'sawtooth', 0.07, i * 0.08)); vibrate([80, 40, 80]); },
+  catch: () => { tone(660, 0.06, 'triangle', 0.06); tone(990, 0.08, 'triangle', 0.06, 0.05); },
+  shield: () => [523, 784, 1046, 1318].forEach((f, i) => tone(f, 0.12, 'triangle', 0.07, i * 0.07)),
+  tick: () => tone(880, 0.08, 'square', 0.05),
+  shutter: () => { noise(0.05, 3000, 1.2, 0.5); noise(0.08, 1200, 1, 0.4, 0.06); },
+  pizza: () => { noise(0.18, 900, 0.8, 0.5); [523, 659, 784].forEach((f, i) => tone(f, 0.1, 'triangle', 0.06, i * 0.06)); },
+  slice: () => { tone(R(700, 950), 0.07, 'triangle', 0.05, 0, 300); noise(0.05, 2000, 1.5, 0.25); },
+  free: () => { tone(523, 0.1, 'triangle', 0.08); tone(1046, 0.16, 'triangle', 0.08, 0.08); },
+  over: () => { [400, 300, 200, 120].forEach((f, i) => tone(f, 0.3, 'sawtooth', 0.06, i * 0.22)); vibrate([80, 60, 200]); },
+};
+
+// ---------- Classifica ----------
+function loadHS() { try { return JSON.parse(localStorage.getItem(HS_KEY)) || []; } catch (e) { return []; } }
+function saveHS(list) { try { localStorage.setItem(HS_KEY, JSON.stringify(list)); } catch (e) {} }
+let highscores = loadHS();
+const qualifies = s => s > 0 && (highscores.length < HS_MAX || s > highscores[highscores.length - 1].score);
+
+
+
+// ---------- difficoltà: Principiante / Intermedio / Master ----------
+const DIFFS = [
+  { key: 'P', name: 'PRINCIPIANTE', start: 1, mult: 1, speed: 0.85 },   // un po' più lento
+  { key: 'I', name: 'INTERMEDIO', start: 3, mult: 1.5, speed: 0.92 },
+  { key: 'M', name: 'MASTER', start: 5, mult: 2, speed: 0.88 },        // complicato ma non impossibile: parte dal 5° livello, un po' più lento
+];
+const DIFF_KEY = HS_KEY + '_difficolta';
+let diffIdx = (() => { try { const v = localStorage.getItem(DIFF_KEY); return v === null ? 0 : Math.max(0, Math.min(2, +v)); } catch (e) { return 0; } })();
+const diff = () => DIFFS[diffIdx];
+function setDiff(i) { diffIdx = i; try { localStorage.setItem(DIFF_KEY, String(i)); } catch (e) {} }
+const withDiff = p => Math.round(p * diff().mult);      // punti moltiplicati per la difficoltà
+let diffRects = [];
+function drawDiffButtons(y, s) {
+  const bw = Math.min(170, (W - 40) / 3), bh = s * 2.2, gap = 8, x0 = W / 2 - (bw * 3 + gap * 2) / 2;
+  diffRects = DIFFS.map((d, i) => ({ x: x0 + i * (bw + gap), y: y - bh / 2, w: bw, h: bh, i }));
+  for (const r of diffRects) {
+    const d = DIFFS[r.i], sel = r.i === diffIdx;
+    ctx.fillStyle = sel ? '#ffe066' : 'rgba(0,0,0,0.45)';
+    roundRect(r.x, r.y, r.w, r.h, 10); ctx.fill();
+    ctx.strokeStyle = sel ? '#ffffff' : 'rgba(255,255,255,0.5)'; ctx.lineWidth = 2; ctx.stroke();
+    const fs = Math.min(s * 0.7, (r.w - 12) / (d.name.length * 0.86));
+    text(d.name, r.x + r.w / 2, r.y + r.h / 2 + 1, fs, sel ? '#3a2500' : '#ffffff', 'center', false);
+  }
+  const d = diff();
+  text(`PARTI DAL LIVELLO ${d.start} - PUNTI X${String(d.mult).replace('.', ',')}`, W / 2, y + bh / 2 + s * 1.1, s * 0.6, '#ffe066');
+}
+const diffAt = (px, py) => { const r = diffRects.find(r => px >= r.x && px <= r.x + r.w && py >= r.y && py <= r.y + r.h); return r ? r.i : -1; };
+
+// ---------- Stato di gioco ----------
+let state = 'title';   // title | play | pause | over | initials | board
+let mode = 'normal';   // normal | bonus
+let balls = [], landed = [], particles = [], floaters = [];
+let score = 0, level = 1, sub = 1, cleared = 0, spawnTimer = 0, poppedCount = 0, banner = null, shake = 0;
+let overTimer = 0, initials = '', lastEntryIdx = -1, scorePop = 0, displayScore = 0;
+let bonusCount = 0, bonus = null;
+
+// =====================================================================
+//  NAVICELLA — in basso, si muove solo a destra e a sinistra e spara da sola.
+//  Telefono: trascina il dito in un punto qualsiasi (la navicella segue il movimento, il dito non la copre).
+//  Computer: il mouse la guida, oppure le frecce / A e D.
+//  Ha 3 SCUDI: ogni sfera che la colpisce ne toglie uno (poi 2 secondi di invulnerabilità).
+//  Spicchi di pizza, pacchi, sferette e potenziamenti si possono anche RACCOGLIERE passandoci sotto.
+// =====================================================================
+const SHIP_LIVES = 3, FIRE_GAP = 0.16, INVULN = 2;
+let ship = { x: 0, tx: null, v: 0, lives: SHIP_LIVES, inv: 0, fireT: 0 }, bullets = [];
+let keyL = false, keyR = false, dragId = null, dragX = 0;
+const shipW = () => clamp(BIG_R * 1.7, 54, 84);
+const shipH = () => shipW() * 11 / 13;
+const shipBottom = () => groundY() - 8;
+const shipTop = () => shipBottom() - shipH();
+const shipMaxV = () => Math.max(700, W * 1.6);          // pixel al secondo
+const bulletV = () => Math.max(700, (groundY() - HUD_H) * 2.2);
+
+function quota() { return 14 + Math.min(level, 8) * 4; }
+
+// =====================================================================
+//  CURVA DI DIFFICOLTÀ — "dente di sega"
+//  Dentro ogni livello i 4 sottolivelli salgono (il 4° è un mini-finale);
+//  il livello dopo riparte un po' sotto quel picco, così c'è un attimo di respiro.
+//  Il numero chiave è il CARICO: quante sfere al secondo arrivano in media.
+//  Livello 1 ≈ 1,25 → livello 8 ≈ 3,5 (una persona ne tocca bene circa 3 al secondo).
+//  Il 4° sottolivello dell'8° (Salerno) è il "giro di gloria": un po' più calmo.
+// =====================================================================
+const effSub = () => (level === 8 && sub === 4) ? 2.5 : sub;
+function stepLoad() {
+  const L = Math.min(level, 8), extra = Math.max(0, level - 8) * 0.1;   // dopo l'8° sale piano piano
+  return SHIP_LOAD * Math.min(4.2, 1.25 + (L - 1) * 0.28 + (effSub() - 1) * 0.15 + extra);
+}
+// secondi per arrivare a terra: da 4 al primo livello a circa 2 all'ottavo
+function lifeBase() {
+  return Math.max(1.8, 4.0 - (Math.min(level, 8) - 1) * 0.24 - (effSub() - 1) * 0.1 - Math.max(0, level - 8) * 0.05);
+}
+function lifeFor() { return SHIP_LIFE * lifeBase() * surgeSlow() / (diff().speed * assist); }
+// la navicella deve spostarsi sotto ogni sfera: meno sfere al secondo e un po' più lente che in Ball's Rain
+const SHIP_LOAD = 0.66, SHIP_LIFE = 1.2;
+
+// onde: circa 8 secondi di pressione che cresce, poi un respiro senza nuove sfere
+const WAVE_PUSH = 8;
+const waveBreath = () => sub === 4 ? 1.5 : 2.5;          // nel mini-finale si respira meno
+let waveT = 0;
+const inBreath = () => waveT > WAVE_PUSH;
+const waveMult = () => 0.85 + 0.35 * Math.min(1, waveT / WAVE_PUSH);
+// quanto aspettare dopo aver lanciato n sfere, per rispettare il carico
+function spawnDelay(n) {
+  return n / (stepLoad() * waveMult() * surgeLoad() * diff().speed * assist) * (COMPACT ? 1.15 : 1) * R(0.8, 1.2);
+}
+
+// ---------- una novità per livello ----------
+// 1 Salerno: solo dall'alto · 2 Mare: cannoncini dal basso · 3 Roma: più sfere piccole
+// 4 Montagna: cannoncini ai lati · 5 Luna: formazioni · 6 Giappone: più arcobaleno
+// 7 New York: tutto insieme · 8 Parigi: gran finale
+const NOVITA = { 2: 'CANNONCINI E POTENZIAMENTI!', 3: 'PIU SFERE PICCOLE: MIRA!', 4: 'CANNONCINI ANCHE AI LATI!',
+  5: 'ARRIVANO LE FORMAZIONI!', 6: 'PIU SFERE ARCOBALENO!', 7: 'TUTTO INSIEME!', 8: 'GRAN FINALE!' };
+const coin = () => Math.round(Math.random());
+// quante sfere escono insieme
+function groupSize() { return level === 1 ? 1 + coin() : level === 2 ? 2 : level <= 4 ? 2 + coin() : level <= 6 ? 3 : 3 + coin(); }
+// in quante microsfere si divide la multicolore: 2 nei primi tre livelli, poi 3, poi 4 (massimo 5)
+const splitCount = () => Math.min(5, 2 + Math.floor((level - 1) / 3));
+// cannoncini: dal 2° livello dal basso, dal 4° anche dal centro dei lati
+const CANNONS_BOTTOM = [0.15, 0.5, 0.85];
+let cannonFlash = {};
+// ogni multicolore porta altre sferette da prendere: per questo la probabilità resta contenuta
+function specialChance() { return Math.min(0.18, 0.05 + (level - 1) * 0.015 + (sub - 1) * 0.005 + (level >= 6 ? 0.03 : 0)); }
+// dal 3° livello più sfere piccole (valgono di più ma servono mira)
+function pickSize() { const x = Math.random(); return level >= 3 ? (x < 0.35 ? 0 : x < 0.65 ? 1 : 2) : (x < 0.45 ? 0 : x < 0.8 ? 1 : 2); }
+function pickSource() {
+  const roll = Math.random();
+  if (level >= 7) return roll < 0.22 ? 'side' : roll < 0.55 ? 'bottom' : 'top';
+  if (level >= 4) return roll < 0.18 ? 'side' : roll < 0.48 ? 'bottom' : 'top';
+  if (level >= 2) return roll < 0.35 ? 'bottom' : 'top';
+  return 'top';
+}
+
+// =====================================================================
+//  TESCHIO — sfera nera che arriva quando le sfere in campo sono tante (dal 2° livello).
+//  NON va toccata: se la tocchi, tutte le sfere in quel momento sullo schermo piombano a terra.
+//  Se la lasci cadere sparisce senza danni. Spada e bomba non la attivano.
+// =====================================================================
+const SKULL_GAP = 30;
+let skullCd = 0, skullSeen = false;
+
+// =====================================================================
+//  PIZZE — dal primo livello ogni tanto scende una pizza. Toccata si divide in spicchi
+//  che volano via: ogni spicchio preso vale punti; quelli che cadono spariscono senza danni.
+//  Spicchi: 4 nei livelli 1-3, 6 nei 4-6, 8 dal 7°. Una pizza non presa cade a terra come una sfera.
+// =====================================================================
+const PIZZA_CHANCE = 0.06, SLICE_POINTS = 10;
+const pizzaSlices = () => level <= 3 ? 4 : level <= 6 ? 6 : 8;
+let pizzaSeen = false;
+
+// =====================================================================
+//  FURGONCINO DELLE CONSEGNE — dal primo livello ogni tanto scende un furgoncino.
+//  Toccato, scarica una pioggia di pacchi (3, poi 4, poi 5) che cadono piano:
+//  ogni pacco preso vale punti, quelli che arrivano a terra spariscono senza danni.
+//  Un furgoncino non toccato cade a terra come una sfera.
+// =====================================================================
+const VAN_CHANCE = 0.04, PACK_POINTS = 15;
+const vanPacks = () => level <= 3 ? 3 : level <= 6 ? 4 : 5;
+let vanSeen = false;
+
+// =====================================================================
+//  FOTO RICORDO — ogni tanto scende una sfera con la macchina fotografica.
+//  Toccata: il gioco va in pausa, fotografa il campo di gioco e (se il giocatore accetta)
+//  mette la sua faccia in un angolo, presa dalla fotocamera frontale.
+//  PRIVACY: tutto avviene sul dispositivo. La foto non viene inviata a nessun server e non viene
+//  conservata dal gioco: esiste solo finché il giocatore la salva/condivide o la scarta.
+//  La fotocamera resta accesa solo per i 3 secondi del conto alla rovescia.
+// =====================================================================
+const CAM_GAP = 75;                     // secondi minimi tra una sfera fotografica e l'altra
+const FOTO_KEY = HS_KEY + '_foto';      // ricorda solo la scelta: 'si' (usa la fotocamera) o 'no'
+let camCd = 30, fotoShot = null, fotoBlob = null, fotoStream = null;
+const fotoEl = document.getElementById('foto'), fotoBox = document.getElementById('fotoBox');
+const fotoChoice = () => { try { return localStorage.getItem(FOTO_KEY); } catch (e) { return null; } };
+const setFotoChoice = v => { try { localStorage.setItem(FOTO_KEY, v); } catch (e) {} };
+const camAvailable = () => !!(navigator.mediaDevices && navigator.mediaDevices.getUserMedia);
+function wantCam() { return camCd >= CAM_GAP && !balls.some(b => b.kind === 'cam'); }
+function spawnCam() {
+  const r = BIG_R * 0.85;
+  balls.push({ kind: 'cam', r, x: R(r + 10, W - r - 10), y: -r, vy: groundY() / (lifeBase() * 1.6), phase: R(0, 6.28), sway: 16, age: 0, hit: 0, color: '#4cc9f0' });
+  camCd = R(-15, 0);
+}
+function fotoShow(html) { fotoBox.innerHTML = html; fotoEl.classList.add('on'); }
+function fotoHide() { fotoEl.classList.remove('on'); fotoBox.innerHTML = ''; }
+function stopCam() { if (fotoStream) { fotoStream.getTracks().forEach(t => t.stop()); fotoStream = null; } }
+const NOTA_PRIVACY = 'La foto resta solo su questo dispositivo: non viene inviata a nessun server e il gioco non la conserva.';
+
+// tocco sulla sfera fotografica: pausa e fotografia del campo di gioco così com'è
+function startFoto(b) {
+  balls.splice(balls.indexOf(b), 1);
+  burst(b.x, b.y, '#ffffff', 20, 240);
+  sfx.shutter();
+  draw(performance.now() / 1000);                       // il fotogramma da fotografare, senza la sfera toccata
+  fotoShot = document.createElement('canvas');
+  fotoShot.width = canvas.width; fotoShot.height = canvas.height;
+  fotoShot.getContext('2d').drawImage(canvas, 0, 0);
+  state = 'photo';
+  const c = fotoChoice();
+  if (c === 'si' && camAvailable()) fotoCountdown();
+  else if (c === 'no' || !camAvailable()) fotoCompose(null);
+  else fotoAsk();
+}
+function fotoAsk() {
+  fotoShow(`<h2>📷 Foto ricordo</h2>
+    <p>Scatta una foto del gioco con la tua faccia in un angolo, presa dalla fotocamera frontale.</p>
+    <p class="nota">${NOTA_PRIVACY} La fotocamera si accende solo per 3 secondi.</p>
+    <button id="fSi">Usa la fotocamera</button>
+    <button class="sec" id="fNo">Solo il gioco</button>`);
+  document.getElementById('fSi').onclick = () => { setFotoChoice('si'); fotoCountdown(); };
+  document.getElementById('fNo').onclick = () => { setFotoChoice('no'); fotoCompose(null); };
+}
+async function fotoCountdown() {
+  fotoShow(`<h2>Sorridi!</h2><video id="fVid" playsinline muted autoplay></video><div class="conta" id="fConta">3</div>
+    <p class="nota">${NOTA_PRIVACY}</p>`);
+  let face = null;
+  try {
+    fotoStream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'user', width: { ideal: 720 }, height: { ideal: 720 } }, audio: false });
+    const v = document.getElementById('fVid');
+    if (!v) { stopCam(); return; }
+    v.srcObject = fotoStream; await v.play();
+    for (const n of [3, 2, 1]) { const c = document.getElementById('fConta'); if (c) c.textContent = n; sfx.tick(); await new Promise(r => setTimeout(r, 1000)); }
+    // ritaglio quadrato al centro dell'inquadratura
+    const vw = v.videoWidth, vh = v.videoHeight, side = Math.min(vw, vh);
+    face = document.createElement('canvas'); face.width = face.height = side;
+    face.getContext('2d').drawImage(v, (vw - side) / 2, (vh - side) / 2, side, side, 0, 0, side, side);
+    sfx.shutter();
+  } catch (e) {
+    face = null;      // permesso negato o nessuna fotocamera: si fa la foto solo del gioco
+  }
+  stopCam();
+  fotoCompose(face, face ? '' : 'Fotocamera non disponibile o permesso negato: ecco la foto del gioco.');
+}
+// la foto finale: il campo di gioco, la faccia in un cerchio in basso a destra e una scritta
+function fotoCompose(face, msg = '') {
+  const out = document.createElement('canvas'), w = fotoShot.width, h = fotoShot.height, k = DPR;
+  out.width = w; out.height = h;
+  const c = out.getContext('2d');
+  c.drawImage(fotoShot, 0, 0);
+  if (face) {
+    const rr = Math.min(w, h) * 0.17, cx = w - rr - 16 * k, cy = (groundY() - 14) * k - rr;
+    c.save();
+    c.shadowColor = 'rgba(0,0,0,0.5)'; c.shadowBlur = 14 * k;
+    c.fillStyle = '#ffffff'; c.beginPath(); c.arc(cx, cy, rr + 5 * k, 0, 6.28); c.fill();
+    c.shadowBlur = 0;
+    c.beginPath(); c.arc(cx, cy, rr, 0, 6.28); c.clip();
+    c.translate(cx + rr, cy - rr); c.scale(-1, 1);               // specchiata, come un selfie
+    c.drawImage(face, 0, 0, rr * 2, rr * 2);
+    c.restore();
+  }
+  // scritta in basso a sinistra
+  const label = `NUCLIO BLASTER · LIVELLO ${level}-${sub} · ${score} PUNTI`;
+  c.font = `bold ${Math.round(14 * k)}px system-ui, -apple-system, sans-serif`;
+  const tw = c.measureText(label).width, bx = 10 * k, by = h - 34 * k;
+  c.fillStyle = 'rgba(0,0,0,0.6)'; c.fillRect(bx, by, tw + 16 * k, 24 * k);
+  c.fillStyle = '#ffe066'; c.textBaseline = 'middle'; c.fillText(label, bx + 8 * k, by + 12 * k);
+  fotoBlob = null;
+  out.toBlob(b => { fotoBlob = b; }, 'image/jpeg', 0.9);       // pronta prima del tocco su "Salva"
+  fotoShow(`<h2>Ecco la tua foto!</h2>${msg ? `<p>${msg}</p>` : ''}<img src="${out.toDataURL('image/jpeg', 0.85)}" alt="Foto ricordo">
+    <p class="nota">${NOTA_PRIVACY}</p>
+    <button id="fSave">Salva o condividi</button>
+    ${!face && camAvailable() ? '<button class="sec" id="fCam">Aggiungi la mia faccia</button>' : ''}
+    <button class="sec" id="fBack">${'Scarta e continua'}</button>`);
+  document.getElementById('fSave').onclick = fotoSave;
+  const fc = document.getElementById('fCam'); if (fc) fc.onclick = () => { setFotoChoice('si'); fotoCountdown(); };
+  document.getElementById('fBack').onclick = fotoClose;
+}
+function fotoSave() {
+  if (!fotoBlob) return;
+  const file = new File([fotoBlob], `nuclioblaster-foto-${Date.now()}.jpg`, { type: 'image/jpeg' });
+  // sul telefono: il menu Condividi del sistema (da lì "Salva immagine" o un'app); altrimenti si scarica il file
+  if (navigator.canShare && navigator.canShare({ files: [file] })) {
+    navigator.share({ files: [file], title: 'Nuclio Blaster' }).then(fotoClose, () => {});
+  } else {
+    const a = document.createElement('a'); a.href = URL.createObjectURL(file); a.download = file.name;
+    document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(a.href), 4000);
+    const b = document.getElementById('fBack'); if (b) b.textContent = 'Continua a giocare';
+  }
+}
+function fotoClose() {
+  stopCam(); fotoHide(); fotoShot = null; fotoBlob = null;
+  if (state === 'photo') state = 'play';
+}
+function wantSkull() {
+  return level >= 2 && skullCd >= SKULL_GAP && !balls.some(b => b.kind === 'skull') && balls.filter(b => b.kind === 'ball').length >= 6;
+}
+function spawnSkull() {
+  const r = BIG_R * 0.8;
+  balls.push({ kind: 'skull', r, x: R(r + 10, W - r - 10), y: -r, vy: groundY() / (lifeBase() * 1.25), phase: R(0, 6.28), sway: 14, age: 0, hit: 0, color: '#000' });
+  skullCd = 0;
+  if (!skullSeen) { skullSeen = true; banner = { text: 'ATTENZIONE!', sub: 'NON COLPIRE LA SFERA COL TESCHIO', t: 2.2 }; }
+  sfx.skullIn();
+}
+function skullHit(b) {
+  balls.splice(balls.indexOf(b), 1);
+  burst(b.x, b.y, '#000000', 26, 260); burst(b.x, b.y, '#ff3b3b', 16, 200);
+  flashT = 0; redT = 0.5; shake = Math.max(shake, 18);
+  sfx.skull();
+  const scale = Math.min(W, H) / 700;
+  for (const o of balls) {
+    if (o.kind === 'ball') { delete o.mode; o.plummet = true; o.vy = Math.max(o.vy || 0, 400 * scale); o.vx = 0; o.sway = 0; }
+    else if (o.kind === 'mini') { o.falling = true; o.vx *= 0.2; o.vy = 500 * scale; }
+  }
+  floaters.push({ x: W / 2, y: H * 0.35, text: 'TUTTE A TERRA!', t: 1.4, color: '#ff3b3b' });
+}
+let redT = 0;
+
+// =====================================================================
+//  ONDATE ("pioggia di sfere") — ogni 30-40 secondi, anche nei primi livelli:
+//  per 8 secondi arrivano molte più sfere ma più lente, poi si torna alla normalità.
+//  Il sali-scendi rende la partita più viva senza renderla ingiusta.
+// =====================================================================
+const SURGE_LEN = 8;
+let surgeNext = 20, surgeT = -1;
+const surgeAmt = () => surgeT < 0 ? 0 : Math.sin(Math.PI * Math.min(1, surgeT / SURGE_LEN));
+const surgeBoost = () => level <= 3 ? 1.0 : level <= 6 ? 0.7 : 0.5;     // quante sfere in più al culmine
+const surgeLoad = () => 1 + surgeBoost() * surgeAmt();
+const surgeSlow = () => 1 + 0.4 * surgeAmt();                               // e quanto più lente
+
+// ---------- aiuto invisibile ----------
+// se la fila a terra è quasi piena le sfere rallentano un po'; se giochi a lungo senza errori accelerano appena
+let assist = 1, calmT = 0;
+// ---------- combo ----------
+let combo = 0, bestCombo = 0;
+const comboMult = () => combo >= 45 ? 4 : combo >= 25 ? 3 : combo >= 10 ? 2 : 1;
+// lanci programmati (formazioni)
+let queued = [];
+
+// =====================================================================
+//  POTENZIAMENTI (dal 2° livello) — arrivano quando la situazione si complica
+//  SPADA: per 10 secondi strisci il dito e le sfere toccate esplodono
+//  BOMBA: toccata, fa esplodere tutte le sfere in campo
+//  SCOPA: libera 2 posti nella fila a terra
+//  CLESSIDRA (dal 3° livello): per 6 secondi tutto scende al rallentatore
+//  Scendono più lente; se cadono a terra spariscono senza entrare nella fila.
+// =====================================================================
+const POWERS = {
+  laser: { emoji: '⚡', name: 'LASER', color: '#7fd3ff' },
+  triplo: { emoji: '✨', name: 'TRIPLO', color: '#ffe066' },
+  bomba: { emoji: '💣', name: 'BOMBA', color: '#ff7a59' },
+  scopa: { emoji: '🧹', name: 'SCOPA', color: '#7CF5C4' },
+  clessidra: { emoji: '⏳', name: 'CLESSIDRA', color: '#ffd38a' },
+  scudo: { emoji: '🛡️', name: 'SCUDO', color: '#9b8cff' },
+};
+const SLOW_TIME = 6, SLOW_K = 0.35;   // clessidra: 6 secondi a circa un terzo della velocità
+let slowT = 0, slowK = 1;
+const POWER_GAP = 22;          // secondi minimi tra un potenziamento e l'altro
+const LASER_TIME = 7, TRIPLE_TIME = 10;
+let powerCd = 0, laserT = 0, tripleT = 0, laserTick = 0, flashT = 0;
+const scopaCount = () => 2;
+function wantPower() {
+  if (level < 2 || powerCd < POWER_GAP || balls.some(b => b.kind === 'power') || laserT > 0 || slowT > 0) return false;
+  const inField = balls.filter(b => b.kind === 'ball').length;
+  return groundFill() >= 0.4 || inField >= 5 || ship.lives < SHIP_LIVES;
+}
+function pickPower() {
+  // scudo se ne hai perso uno; fila quasi piena: più probabile la scopa; altrimenti armi
+  if (ship.lives < SHIP_LIVES && Math.random() < (ship.lives === 1 ? 0.5 : 0.25)) return 'scudo';
+  const others = level >= 3 ? ['laser', 'triplo', 'bomba', 'clessidra'] : ['laser', 'triplo', 'bomba'];
+  const pScopa = !landed.length ? 0 : groundFill() >= 0.6 ? 0.6 : 0.2;
+  if (Math.random() < pScopa) return 'scopa';
+  return others[Math.floor(Math.random() * others.length)];
+}
+function spawnPower() {
+  const type = pickPower(), r = BIG_R * 0.85, gy = groundY();
+  balls.push({ kind: 'power', type, r, x: R(r + 10, W - r - 10), y: -r, vy: (gy) / (lifeBase() * 1.7), phase: R(0, 6.28), sway: 18, age: 0, hit: 0, color: POWERS[type].color });
+  powerCd = 0;
+  sfx.powerIn();
+}
+function usePower(b) {
+  balls.splice(balls.indexOf(b), 1);
+  const P = POWERS[b.type];
+  burst(b.x, b.y, P.color, 30, 300);
+  if (b.type === 'laser') {
+    laserT = LASER_TIME;
+    banner = { text: 'LASER!', sub: 'UN RAGGIO CONTINUO PER 7 SECONDI', t: 1.6 };
+    sfx.sword();
+  } else if (b.type === 'triplo') {
+    tripleT = TRIPLE_TIME;
+    banner = { text: 'COLPO TRIPLO!', sub: 'TRE COLPI A VENTAGLIO PER 10 SECONDI', t: 1.6 };
+    sfx.sword();
+  } else if (b.type === 'scudo') {
+    ship.lives = Math.min(SHIP_LIVES, ship.lives + 1);
+    floaters.push({ x: ship.x, y: shipTop() - 30, text: '+1 SCUDO', t: 1.4, color: '#9b8cff' });
+    sfx.shield();
+  } else if (b.type === 'bomba') {
+    flashT = 0.35; shake = Math.max(shake, 22);
+    sfx.boom();
+    for (const o of [...balls]) {
+      if (o.kind !== 'ball' && o.kind !== 'mini' && o.kind !== 'pack') continue;
+      pop(o, true);
+      if (state !== 'play' || mode !== 'normal') return;
+    }
+    floaters.push({ x: W / 2, y: H * 0.35, text: 'BOOM!', t: 1.2, color: '#ff7a59' });
+  } else if (b.type === 'clessidra') {
+    slowT = SLOW_TIME;
+    banner = { text: 'RALLENTATORE!', sub: 'LE SFERE SCENDONO PIANO PER 6 SECONDI', t: 1.6 };
+    sfx.slow();
+  } else {
+    const n = Math.min(scopaCount(), landed.length);
+    for (let i = 0; i < n; i++) {
+      const p = landedPos(landed.length - 1), l = landed.pop();
+      burst(p.x, p.y, l.color, 14, 240);
+    }
+    floaters.push({ x: W / 2, y: groundY() - 40, text: n ? `+${n} POSTI LIBERI` : 'FILA GIA VUOTA', t: 1.4, color: '#7CF5C4' });
+    sfx.broom();
+  }
+}
+// il laser: tutto ciò che sta nella colonna sopra la navicella esplode (non attiva teschio e foto)
+function laserSweep() {
+  const lw = laserW() / 2, top = shipTop();
+  for (const b of [...balls]) {
+    if (b.kind !== 'ball' && b.kind !== 'mini' && b.kind !== 'power' && b.kind !== 'pack') continue;
+    if (Math.abs(b.x - ship.x) > b.r + lw || b.y - b.r > top) continue;
+    if (b.kind === 'power') usePower(b); else { pop(b); sfx.slash(); }
+    if (state !== 'play' || mode !== 'normal') return;
+  }
+}
+const laserW = () => Math.max(16, shipW() * 0.32);
+function miniLife() { return Math.max(1.8, 3.2 - (level - 1) * 0.25); }
+function bonusTimeNext() { bonusCount++; const t = bonusTime(); bonusCount--; return t; }
+// durata del bonus secondo la difficoltà: Principiante 30 s, Intermedio 25 s, Master 20 s
+function bonusTime() { return [30, 25, 20][diffIdx] || 30; }
+// nel bonus la difficoltà è riconoscere e cercare la sfera: le bolle si muovono un po' più piano (-20%)
+const BONUS_SPEED_MULT = 0.55;   // con la navicella bisogna mirare: bolle più lente che in Ball's Rain
+function bonusSpeed() { return (120 + (bonusCount - 1) * 40) * Math.min(W, H) / 700 * BONUS_SPEED_MULT; }
+
+function newGame(startLv) {
+  balls = []; landed = []; particles = []; floaters = [];
+  score = 0; displayScore = 0; level = 1; sub = 1; cleared = 0; poppedCount = 0; shake = 0;
+  spawnTimer = 0.4; mode = 'normal'; bonusCount = 0; bonus = null; cannonFlash = {};
+  waveT = 0; assist = 1; calmT = 0; combo = 0; bestCombo = 0; queued = [];
+  powerCd = 0; laserT = 0; tripleT = 0; flashT = 0; slowT = 0; slowK = 1;
+  ship = { x: W / 2, tx: null, v: 0, lives: SHIP_LIVES, inv: 0, fireT: 0.3 }; bullets = []; dragId = null;
+  skullCd = 0; skullSeen = false; pizzaSeen = false; vanSeen = false; camCd = 30; redT = 0; surgeNext = 20; surgeT = -1;
+  level = startLv || diff().start;
+  banner = { text: `LIVELLO ${level}-1`, sub: startLv ? `RIPARTENZA - ${sceneNameFor(level)}` : `${diff().name} - ${sceneNameFor(level)}`, t: 2.4 };
+  state = 'play';
+  sfx.level();
+}
+
+// restituisce quante sfere ha lanciato
+function spawnGroup() {
+  const formChance = level >= 7 ? 0.35 : level >= 5 ? 0.25 : 0;
+  if (Math.random() < formChance) return spawnFormation();
+  const n = groupSize();
+  for (let i = 0; i < n; i++) spawnBall(pickSource());
+  return n;
+}
+// formazioni (dal 5° livello): file, ventagli dal cannone centrale, pioggia in diagonale
+function spawnFormation() {
+  const kinds = level >= 2 ? ['fila', 'ventaglio', 'diagonale'] : ['fila'];
+  const k = kinds[Math.floor(Math.random() * kinds.length)];
+  if (k === 'fila') {
+    const n = 4 + coin(), size = 1, ltr = Math.random() < 0.5;
+    for (let i = 0; i < n; i++) {
+      const f = (i + 0.5) / n;
+      queued.push({ t: i * 0.12, fn: () => spawnBall('top', { x: ltr ? f : 1 - f, size }) });
+    }
+    return n;
+  }
+  if (k === 'ventaglio') {
+    const n = 4;
+    for (let i = 0; i < n; i++) queued.push({ t: i * 0.1, fn: () => spawnBall('bottom', { ci: 1, vxk: -1 + 2 * i / (n - 1), size: i % 2 ? 2 : 1 }) });
+    return n;
+  }
+  const n = 5, ltr = Math.random() < 0.5;   // diagonale: piccole, una dopo l'altra
+  for (let i = 0; i < n; i++) {
+    const f = 0.1 + 0.8 * i / (n - 1);
+    queued.push({ t: i * 0.28, fn: () => spawnBall('top', { x: ltr ? f : 1 - f, size: 2 }) });
+  }
+  return n;
+}
+function spawnBall(src = 'top', o = {}) {
+  const pizza = o.size === undefined && Math.random() < PIZZA_CHANCE;    // le pizze sono sempre grandi
+  const van = !pizza && o.size === undefined && Math.random() < VAN_CHANCE;  // anche i furgoncini
+  const size = (pizza || van) ? 0 : (o.size ?? pickSize());
+  const r = radiusFor(size);
+  const special = !pizza && !van && size !== 2 && Math.random() < specialChance();
+  const life = lifeFor() * R(0.85, 1.15) * (size === 2 ? 0.9 : 1);
+  const b = { kind: 'ball', size, r, special, phase: R(0, 6.28), sway: R(10, 35), age: 0,
+    color: BALL_COLORS[Math.floor(Math.random() * BALL_COLORS.length)], hit: 0 };
+  if (pizza) {
+    Object.assign(b, { pizza: true, color: '#f2b05e' });
+    if (!pizzaSeen) { pizzaSeen = true; if (!banner) banner = { text: 'PIZZA!', sub: 'COLPISCILA E RACCOGLI GLI SPICCHI', t: 1.8 }; }
+  }
+  if (van) {
+    Object.assign(b, { van: true, color: '#d9d9d9' });
+    if (!vanSeen) { vanSeen = true; if (!banner) banner = { text: 'FURGONCINO!', sub: 'COLPISCILO E RACCOGLI I PACCHI', t: 1.8 }; }
+  }
+  const gy = groundY(), top = HUD_H + r;
+  if (src === 'top') {
+    Object.assign(b, { x: o.x !== undefined ? clamp(o.x * W, r, W - r) : R(r, W - r), y: -r, vx: 0, vy: (gy - r + r) / life });
+    if (o.x !== undefined) b.sway = 4;
+  } else if (src === 'bottom') {
+    // sparata dal basso: sale fino a un'altezza a caso e ricade al suolo
+    const ci = o.ci ?? Math.floor(Math.random() * CANNONS_BOTTOM.length), T = life * R(1.0, 1.3);
+    const h = R(0.45, 0.85) * (gy - r - top);
+    Object.assign(b, { mode: 'arc', x: CANNONS_BOTTOM[ci] * W, y: gy - r - 2, g: 8 * h / (T * T), vy: -4 * h / T, vx: (o.vxk ?? R(-1, 1)) * W * (o.vxk !== undefined ? 0.3 : 0.18) / T });
+    cannonFlash['b' + ci] = 0.25;
+  } else {
+    // sparata dal centro di un lato verso l'interno
+    const left = Math.random() < 0.5, T = life * R(0.9, 1.2), y0 = gy * 0.5;
+    const vy = -R(150, 380) * Math.min(W, H) / 700;
+    Object.assign(b, { mode: 'arc', x: left ? r : W - r, y: y0, vx: (left ? 1 : -1) * W * R(0.45, 0.85) / T, vy, g: 2 * (gy - r - y0 - vy * T) / (T * T) });
+    cannonFlash[left ? 'l' : 'r'] = 0.25;
+  }
+  if (src !== 'top') sfx.cannon();
+  balls.push(b);
+}
+
+function burst(x, y, color, n, speed = 240) {
+  for (let i = 0; i < n; i++) {
+    const a = Math.random() * 6.28, s = 60 + Math.random() * speed;
+    particles.push({ x, y, vx: Math.cos(a) * s, vy: Math.sin(a) * s - 60, life: 0.5 + Math.random() * 0.5, max: 1, color, size: 3 + Math.random() * 4 });
+  }
+}
+
+// ---------- Fila a terra ----------
+// la fila a terra ha sempre 10 posti, su qualunque schermo (prima dipendeva dalla larghezza: 15 sul telefono, 30 sul computer)
+const GROUND_SLOTS = 10;
+function rowLayout() {
+  const d = Math.min(LR * 2 + 5, (W - 12) / GROUND_SLOTS);
+  return { d, cap: GROUND_SLOTS, total: GROUND_SLOTS * ROWS, x0: W / 2 - d * GROUND_SLOTS / 2 };
+}
+function landedPos(i) {
+  const { d, cap, x0 } = rowLayout();
+  const row = Math.floor(i / cap), col = i % cap;
+  return { x: x0 + d / 2 + col * d, y: groundY() + 11 + LR + Math.min(row, ROWS - 1) * (LR * 2 + 6) };
+}
+function groundFill() { return Math.min(1, landed.length / rowLayout().total); }
+
+function land(b) {
+  balls.splice(balls.indexOf(b), 1);
+  // spicchio di pizza caduto: sparisce, nessun danno
+  if (b.slice) { burst(b.x, groundY() - 4, '#f2b05e', 8, 120); return; }
+  if (b.special && !b.plummet) {
+    // la multicolore non presa si apre a terra: ogni sferetta occupa un posto nella fila
+    const n = splitCount();
+    for (let i = 0; i < n; i++) landed.push({ color: BALL_COLORS[(i * 3) % BALL_COLORS.length], x0: b.x, y0: b.y, r0: b.r * 0.5, t: 0 });
+    burst(b.x, b.y, '#ffffff', 24, 260);
+    floaters.push({ x: b.x, y: b.y - 20, text: `+${n} A TERRA!`, t: 1.2, color: '#ff5050' });
+    shake = Math.max(shake, 14);
+  } else landed.push({ color: b.color, x0: b.x, y0: b.y, r0: b.r, t: 0 });
+  shake = Math.max(shake, 8);
+  sfx.land();
+  if (combo >= 10) floaters.push({ x: W / 2, y: groundY() - 40, text: 'COMBO PERSA', t: 1, color: '#ff8a8a' });
+  combo = 0; calmT = 0;
+  if (landed.length > rowLayout().total) gameOver();
+}
+
+function pop(b, noSplit = false) {
+  balls.splice(balls.indexOf(b), 1);
+  let pts;
+  if (b.kind === 'pack') { pts = PACK_POINTS; sfx.pack(); }
+  else if (b.slice) { pts = SLICE_POINTS; sfx.slice(); }
+  else if (b.kind === 'mini') { pts = MINI_POINTS; sfx.mini(); }
+  else if (b.special) { pts = SPECIAL_POINTS; sfx.special(); }
+  else { pts = POINTS[b.size]; sfx.pop(b.size); }
+  // combo: sfere di fila senza farne cadere nessuna
+  const prevMult = comboMult();
+  combo++; bestCombo = Math.max(bestCombo, combo);
+  const mult = comboMult();
+  // al volo: presa a un soffio da terra mentre scende
+  const gy0 = groundY(), alVolo = b.kind === 'ball' && (b.vy || 0) > 0 && b.y + b.r > gy0 - (gy0 - HUD_H) * 0.12;
+  pts = withDiff(pts) * mult + (alVolo ? withDiff(5) : 0);
+  score += pts; scorePop = 1; poppedCount++;
+  burst(b.x, b.y, b.special ? '#ffffff' : b.color, 12 + Math.round(b.r / 3));
+  floaters.push({ x: b.x, y: b.y, text: '+' + pts + (alVolo ? ' AL VOLO!' : ''), t: 1, color: alVolo ? '#7CF5C4' : b.special ? '#ffe066' : b.color });
+  if (mult > prevMult) { floaters.push({ x: W / 2, y: H * 0.3, text: `COMBO X${mult}!`, t: 1.4, color: '#ffe066' }); sfx.combo(mult); }
+  // rimonta: ogni 20 di combo si libera un posto nella fila a terra
+  if (combo % 20 === 0 && landed.length) {
+    const p = landedPos(landed.length - 1), l = landed.pop();
+    burst(p.x, p.y, l.color, 16, 220);
+    floaters.push({ x: p.x, y: p.y - 30, text: '+1 POSTO', t: 1.2, color: '#7CF5C4' });
+    sfx.free();
+  }
+  if (b.van && !noSplit) {
+    // furgoncino: scarica i pacchi, che cadono piano un po' sparpagliati
+    const n = vanPacks(), scale = Math.min(W, H) / 700;
+    sfx.van();
+    for (let i = 0; i < n; i++) {
+      const k = n === 1 ? 0 : i / (n - 1) - 0.5;
+      balls.push({ kind: 'pack', r: miniR() * 1.3, x: clamp(b.x + k * b.r * 2.4, 20, W - 20), y: b.y - R(0, b.r * 0.6),
+        vx: k * 140 * scale, vy: -R(160, 260) * scale, phase: R(0, 6.28), age: 0, hit: 0, color: '#c8904a' });
+    }
+  }
+  if (b.pizza && !noSplit) {
+    // pizza: si apre a spicchi che volano via in tutte le direzioni
+    const n = pizzaSlices(), sp = (240 + level * 20) * Math.min(W, H) / 700;
+    sfx.pizza();
+    for (let i = 0; i < n; i++) {
+      const a = (i / n) * 6.28 + 3.14 / n;
+      balls.push({ kind: 'mini', slice: true, n, rot: a, r: miniR() * 1.15, x: b.x + Math.cos(a) * b.r * 0.3, y: b.y + Math.sin(a) * b.r * 0.3,
+        vx: Math.cos(a) * sp, vy: Math.sin(a) * sp, age: 0, life: miniLife() * R(1.0, 1.25), color: '#f2b05e', falling: false, hit: 0 });
+    }
+  }
+  if (b.special && !noSplit) {
+    // sfera speciale: si divide in sferette piccole e veloci che durano meno
+    const n = splitCount(), sp = (280 + level * 30) * Math.min(W, H) / 700;
+    for (let i = 0; i < n; i++) {
+      const a = (i / n) * 6.28 + R(-0.3, 0.3);
+      balls.push({ kind: 'mini', r: miniR(), x: b.x, y: b.y, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp, age: 0, life: miniLife() * R(0.85, 1.15),
+        color: BALL_COLORS[(i * 3) % BALL_COLORS.length], falling: false, hit: 0 });
+    }
+  }
+  if (b.kind === 'ball') { cleared++; if (cleared >= quota()) nextSub(); }
+}
+
+function nextSub() {
+  cleared = 0; waveT = 0;
+  sub++;
+  if (sub > SUBLEVELS) { sub = SUBLEVELS; bonusIntro(); return; }
+  banner = { text: `LIVELLO ${level}-${sub}`, sub: `${sceneNameFor(level)} - ${THEMES[sub - 1].name}`, t: 2.2 };
+  sfx.level();
+}
+
+// ---------- Livello bonus: trova la sfera giusta ----------
+function shuffle(a) { a = a.slice(); for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; }
+function bonusArea() { return { top: bonusBox().y + bonusBox().h + 6, bottom: shipTop() - 14 }; }
+function bonusBox() { const h = COMPACT ? 62 : 80, w = Math.min(380, W - 16); return { x: W / 2 - w / 2, y: HUD_H + 6, w, h }; }
+
+// schermata di avviso: livello completato, sta per arrivare il bonus. Si parte toccando lo schermo
+let introT = 0;
+function bonusIntro() {
+  landed.forEach((l, i) => { const p = landedPos(i); burst(p.x, p.y, l.color, 8, 160); });
+  balls.forEach(b => burst(b.x, b.y, b.color, 8, 160));
+  landed = []; balls = []; queued = [];
+  banner = null; introT = 0; state = 'bonusIntro'; laserT = 0; tripleT = 0; bullets = []; slowT = 0; slowK = 1; surgeT = -1; surgeNext = 15;
+  sfx.level();
+}
+function goBonus() { if (introT < 0.8) return; state = 'play'; startBonus(); }   // breve attesa: evita di partire per sbaglio mentre si tocca
+function startBonus() {
+  landed.forEach((l, i) => { const p = landedPos(i); burst(p.x, p.y, l.color, 8, 160); });
+  balls.forEach(b => burst(b.x, b.y, b.color, 8, 160));
+  landed = []; balls = []; queued = [];
+  mode = 'bonus'; bonusCount++;
+  const area = bonusArea(), r = bubbleR(), sp = bonusSpeed();
+  BONUS_ITEMS.forEach(([emoji, name], id) => {
+    const a = R(0, 6.28);
+    balls.push({ kind: 'bubble', id, emoji, name, r, x: R(r, W - r), y: R(area.top + r, area.bottom - r),
+      vx: Math.cos(a) * sp * R(0.7, 1.3), vy: Math.sin(a) * sp * R(0.7, 1.3), phase: R(0, 6.28), hit: 0, color: '#ffffff' });
+  });
+  bonus = { order: shuffle(BONUS_ITEMS.map((_, i) => i)), idx: 0, total: bonusTime(), time: bonusTime(), found: 0, flash: 0 };
+  banner = { text: 'LIVELLO BONUS!', sub: 'COLPISCI LA SFERA GIUSTA', t: 2.6 };
+  sfx.level();
+}
+const bonusTarget = () => BONUS_ITEMS[bonus.order[bonus.idx]];
+
+function endBonus() {
+  for (const b of balls) burst(b.x, b.y, '#dddddd', 8, 140);
+  balls = [];
+  const found = bonus.found;
+  let msg = `TROVATI ${found}/${BONUS_ITEMS.length}`;
+  if (found === BONUS_ITEMS.length) { score += withDiff(BONUS_PERFECT); scorePop = 1; msg = `PERFETTO! +${withDiff(BONUS_PERFECT)}`; }
+  mode = 'normal'; bonus = null;
+  level++; sub = 1; cleared = 0; spawnTimer = 1.5; waveT = 0;
+  if (NOVITA[level]) msg += ' · ' + NOVITA[level];
+  banner = { text: `LIVELLO ${level}-1 - ${sceneNameFor(level)}`, sub: msg, t: 3 };
+  sfx.level();
+}
+
+function gameOver() { state = 'over'; overTimer = 0; sfx.over(); saveResume(level); }
+
+// ---------- ripartenza dal livello raggiunto (per ogni difficoltà) ----------
+const RESUME_KEY = HS_KEY + '_riparti';
+function loadResume() { try { return JSON.parse(localStorage.getItem(RESUME_KEY)) || {}; } catch (e) { return {}; } }
+function saveResume(lv) { const m = loadResume(); m[diff().key] = lv; try { localStorage.setItem(RESUME_KEY, JSON.stringify(m)); } catch (e) {} }
+const resumeLevel = () => { const lv = loadResume()[diff().key] || 0; return lv > diff().start ? lv : 0; };
+let resumeRect = null;
+const onResume = (x, y) => resumeRect && x >= resumeRect.x && x <= resumeRect.x + resumeRect.w && y >= resumeRect.y && y <= resumeRect.y + resumeRect.h;
+
+// ---------- Tocco / clic ----------
+function ballAt(x, y, pad) {
+  let best = null, bd = Infinity;
+  for (let i = balls.length - 1; i >= 0; i--) {
+    const b = balls[i], d = Math.hypot(b.x - x, b.y - y) - b.r;
+    // a parità di distanza vincono le sfere più piccole (sono più difficili da prendere)
+    if (d <= pad && d - (b.kind === 'mini' ? 6 : 0) < bd) { bd = d - (b.kind === 'mini' ? 6 : 0); best = b; }
+  }
+  return best;
+}
+
+// cosa succede quando un colpo (o la navicella stessa) prende qualcosa
+function hitBall(b, byShip = false) {
+  if (mode === 'bonus') {
+    if (b.id === bonus.order[bonus.idx]) {
+      balls.splice(balls.indexOf(b), 1);
+      score += withDiff(BONUS_POINTS); scorePop = 1; bonus.found++;
+      burst(b.x, b.y, '#ffe066', 24);
+      floaters.push({ x: b.x, y: b.y, text: '+' + withDiff(BONUS_POINTS), t: 1, color: '#ffe066' });
+      sfx.found();
+      bonus.idx++;
+      if (bonus.idx >= bonus.order.length) endBonus();
+    } else {
+      b.hit = 0.3; bonus.time = Math.max(0, bonus.time - BONUS_WRONG_PENALTY); bonus.flash = 0.4;
+      const lost = Math.min(score, withDiff(BONUS_WRONG_POINTS));
+      score -= lost; displayScore = Math.min(displayScore, score);
+      floaters.push({ x: b.x, y: b.y, text: `-${BONUS_WRONG_PENALTY}S -${lost}`, t: 0.9, color: '#ff5050' });
+      sfx.wrong(); shake = Math.max(shake, 4);
+    }
+    return;
+  }
+  if (b.kind === 'power') { usePower(b); return; }
+  if (b.kind === 'skull') { skullHit(b); return; }
+  if (b.kind === 'cam') { startFoto(b); return; }
+  if (byShip) sfx.catch();
+  pop(b);
+}
+
+// spara: un colpo dritto, o tre a ventaglio col colpo triplo
+function fire() {
+  const y = shipTop() + 4, v = bulletV();
+  const angles = (tripleT > 0 && mode === 'normal') ? [-0.2, 0, 0.2] : [0];
+  for (const a of angles) bullets.push({ x: ship.x, y, vx: Math.sin(a) * v, vy: -Math.cos(a) * v });
+  sfx.shot();
+}
+
+// ---------- Tocco / mouse ----------
+let ignoreUp = false;
+function pt(e) { const r = canvas.getBoundingClientRect(); return { x: e.clientX - r.left, y: e.clientY - r.top }; }
+const clampShip = x => clamp(x, shipW() / 2 + 4, W - shipW() / 2 - 4);
+canvas.addEventListener('touchstart', e => e.preventDefault(), { passive: false });
+canvas.addEventListener('pointerdown', e => {
+  e.preventDefault();
+  ac();
+  if (state !== 'play') return;
+  const p = pt(e);
+  if (p.y < HUD_H || onPauseBtn(p.x, p.y)) { state = 'pause'; ignoreUp = true; return; }   // pulsante pausa o barra in alto
+  if (dragId === null) { dragId = e.pointerId; dragX = p.x; }
+});
+canvas.addEventListener('pointermove', e => {
+  if (state !== 'play') return;
+  const p = pt(e);
+  if (e.pointerType === 'mouse') { ship.tx = clampShip(p.x); return; }        // col mouse la navicella va dove punti
+  if (e.pointerId !== dragId) return;
+  // col dito: la navicella segue lo spostamento (un po' amplificato), così il dito non la copre
+  ship.tx = clampShip((ship.tx ?? ship.x) + (p.x - dragX) * 1.35);
+  dragX = p.x;
+});
+const endDrag = e => { if (e.pointerId === dragId) dragId = null; };
+addEventListener('pointercancel', endDrag);
+canvas.addEventListener('pointerup', e => {
+  if (state === 'photo') return;
+  const wasDrag = e.pointerId === dragId; endDrag(e);
+  if (ignoreUp) { ignoreUp = false; return; }
+  if (state === 'play') { if (mode === 'bonus' && (wasDrag || e.pointerType === 'mouse')) fire(); return; }   // bonus: stacca il dito per sparare
+  if (state === 'title') { const r1 = canvas.getBoundingClientRect(), di = diffAt(e.clientX - r1.left, e.clientY - r1.top); if (di >= 0) { setDiff(di); return; } }
+  if (state === 'pause') state = 'play';
+  else if (state === 'bonusIntro') goBonus();
+  else if (state === 'board' && resumeLevel() && onResume(e.clientX - canvas.getBoundingClientRect().left, e.clientY - canvas.getBoundingClientRect().top)) newGame(resumeLevel());
+  else if (state === 'title' || state === 'board') newGame();
+  else if (state === 'over') handleKey('Enter');
+  else if (state === 'initials') { if (initials.length === 3) handleKey('Enter'); else openKeyboard(); }
+});
+addEventListener('pointerup', e => { if (e.target !== canvas) endDrag(e); });
+addEventListener('visibilitychange', () => { if (document.hidden && fotoStream) stopCam(); if (document.hidden && state === 'play') state = 'pause'; keyL = keyR = false; });
+addEventListener('blur', () => { keyL = keyR = false; });
+// frecce e A/D: tenute premute muovono la navicella
+const LEFT_KEYS = ['ArrowLeft', 'a', 'A'], RIGHT_KEYS = ['ArrowRight', 'd', 'D'];
+addEventListener('keyup', e => { if (LEFT_KEYS.includes(e.key)) keyL = false; if (RIGHT_KEYS.includes(e.key)) keyR = false; });
+
+// ---------- Tastiera (computer) e iniziali ----------
+function handleKey(k) {
+  if (state === 'photo') return;
+  if (state === 'title' && k >= '1' && k <= '3') { setDiff(+k - 1); return; }
+  if (state === 'title' || state === 'board') {
+    if (k === 'Enter' || k === ' ') newGame();
+    else if (k === 'r' || k === 'R') { if (state === 'board' && resumeLevel()) newGame(resumeLevel()); }
+    else if (state === 'title' && (k === 'c' || k === 'C')) state = 'board';
+    else if (state === 'board' && k === 'Escape') state = 'title';
+    return;
+  }
+  if (state === 'over') {
+    if (overTimer < 1) return;
+    if (k === 'Enter' || k === ' ') {
+      if (qualifies(score)) { state = 'initials'; initials = ''; if (TOUCH) openKeyboard(); }
+      else { lastEntryIdx = -1; state = 'board'; }
+    }
+    return;
+  }
+  if (state === 'initials') {
+    if (/^[a-zA-Z0-9]$/.test(k) && initials.length < 3) { initials += k.toUpperCase(); sfx.key(); }
+    else if (k === 'Backspace') initials = initials.slice(0, -1);
+    else if (k === 'Enter' && initials.length === 3) {
+      const entry = { name: initials, score, level: `${level}-${sub}`, diff: diff().key, date: Date.now() };
+      highscores.push(entry);
+      highscores.sort((a, b) => b.score - a.score);
+      highscores = highscores.slice(0, HS_MAX);
+      lastEntryIdx = highscores.indexOf(entry);
+      saveHS(highscores);
+      sfx.level();
+      ti.blur();
+      state = 'board';
+    }
+    return;
+  }
+  if (state === 'bonusIntro') { if (k === 'Enter' || k === ' ') goBonus(); return; }
+  if (state === 'pause') { if (k === 'Escape' || k === ' ' || k === 'Enter' || k === 'p' || k === 'P') state = 'play'; return; }
+  if (state === 'play') {
+    if (LEFT_KEYS.includes(k)) { keyL = true; ship.tx = null; }
+    else if (RIGHT_KEYS.includes(k)) { keyR = true; ship.tx = null; }
+    else if (k === ' ' || k === 'ArrowUp' || k === 'Enter') { if (mode === 'bonus') fire(); }   // nel bonus si spara un colpo alla volta
+    else if (k === 'Escape' || k === 'p' || k === 'P') state = 'pause';
+  }
+}
+const ti = document.getElementById('ti');
+addEventListener('keydown', e => {
+  if (e.metaKey || e.ctrlKey || e.altKey) return;
+  if (e.target === ti && (e.key.length === 1 || e.key === 'Backspace' || e.key === 'Unidentified' || e.key === 'Process')) return;
+  if (e.key === ' ' || e.key === 'Backspace' || e.key === 'Tab' || e.key.startsWith('Arrow')) e.preventDefault();
+  if (e.repeat && (LEFT_KEYS.includes(e.key) || RIGHT_KEYS.includes(e.key) || e.key === ' ')) return;
+  handleKey(e.key);
+});
+// campo invisibile per le iniziali sul telefono (stessa logica di Word Rain)
+const SENT = '  ';
+let prevVal = SENT, composing = false;
+function resetInput() { ti.value = SENT; prevVal = SENT; try { ti.setSelectionRange(SENT.length, SENT.length); } catch (e) {} }
+resetInput();
+function processInput() {
+  const v = ti.value;
+  if (v === prevVal) return;
+  let i = 0;
+  while (i < v.length && i < prevVal.length && v[i] === prevVal[i]) i++;
+  const removed = prevVal.length - i, added = v.slice(i).replace(/[^a-zA-Z0-9]/g, '');
+  if (removed > 0 && !added) for (let r = 0; r < removed; r++) handleKey('Backspace');
+  for (const ch of added) handleKey(ch);
+  prevVal = v;
+}
+ti.addEventListener('compositionstart', () => composing = true);
+ti.addEventListener('compositionend', () => { composing = false; processInput(); resetInput(); });
+ti.addEventListener('input', e => {
+  if (e.inputType === 'insertLineBreak') { handleKey('Enter'); resetInput(); return; }
+  processInput();
+  if (!composing && !e.isComposing) resetInput();
+});
+function openKeyboard() { if (document.activeElement !== ti) { ti.focus({ preventScroll: true }); resetInput(); } }
+if (window.visualViewport) {
+  const fit = () => {
+    if (!TOUCH) return;
+    document.body.classList.add('kbfix');
+    const h = Math.round(visualViewport.height) + 'px', t = Math.round(visualViewport.offsetTop) + 'px';
+    if (document.body.style.height !== h) document.body.style.height = h;
+    if (document.body.style.top !== t) document.body.style.top = t;
+    resize();
+  };
+  visualViewport.addEventListener('resize', fit);
+  visualViewport.addEventListener('scroll', fit);
+  fit();
+}
+
+// ---------- Update ----------
+function update(dt) {
+  const themeIdx = (state === 'title' || state === 'board') ? Math.floor(performance.now() / 4000) % 4
+                 : (mode === 'bonus' ? 4 : sub - 1);
+  const T = NUM_THEMES[themeIdx], k = Math.min(1, dt * 1.2);
+  COLOR_KEYS.forEach(key => bg[key] = lerpC(bg[key], T[key], k));
+  bg.sunC = lerpC(bg.sunC, T.sunC, k);
+  ['sunY', 'sunA', 'moon', 'stars', 'win'].forEach(key => bg[key] = lerp(bg[key], T[key], k));
+
+  flashT = Math.max(0, flashT - dt); redT = Math.max(0, redT - dt);
+  particles.forEach(p => { p.x += p.vx * dt; p.y += p.vy * dt; p.vy += 400 * dt; p.life -= dt; });
+  particles = particles.filter(p => p.life > 0);
+  floaters.forEach(f => { f.y -= 50 * dt; f.t -= dt; });
+  floaters = floaters.filter(f => f.t > 0);
+  shake = Math.max(0, shake - dt * 30);
+  scorePop = Math.max(0, scorePop - dt * 3);
+  if (displayScore < score) displayScore = Math.min(score, displayScore + Math.max(1, (score - displayScore) * dt * 8));
+  if (banner) { banner.t -= dt; if (banner.t <= 0) banner = null; }
+  landed.forEach(l => l.t = Math.min(1, l.t + dt * 3));
+  if (state === 'over') overTimer += dt;
+  if (state === 'bonusIntro') introT += dt;
+  if (state !== 'play') return;
+
+  const gy = groundY();
+  updateShip(dt);
+  if (state !== 'play') return;
+  if (mode === 'bonus') {
+    bonus.time -= dt; bonus.flash = Math.max(0, bonus.flash - dt);
+    const area = bonusArea();
+    for (const b of balls) {
+      if (b.hit > 0) b.hit -= dt;
+      b.phase += dt * 2;
+      b.x += b.vx * dt; b.y += b.vy * dt;
+      if (b.x < b.r) { b.x = b.r; b.vx = Math.abs(b.vx); }
+      if (b.x > W - b.r) { b.x = W - b.r; b.vx = -Math.abs(b.vx); }
+      if (b.y < area.top + b.r) { b.y = area.top + b.r; b.vy = Math.abs(b.vy); }
+      if (b.y > area.bottom - b.r) { b.y = area.bottom - b.r; b.vy = -Math.abs(b.vy); }
+    }
+    if (bonus.time <= 0) endBonus();
+    return;
+  }
+
+  // clessidra: per qualche secondo tutto il gioco rallenta (passaggio morbido); il suo timer e quello della spada vanno a tempo vero
+  const realDt = dt;
+  if (slowT > 0) { slowT = Math.max(0, slowT - realDt); if (slowT === 0) floaters.push({ x: W / 2, y: H * 0.3, text: 'TEMPO NORMALE', t: 1, color: '#ffd38a' }); }
+  slowK += ((slowT > 0 ? SLOW_K : 1) - slowK) * Math.min(1, realDt * 6);
+  dt *= slowK;
+
+  // onde: pressione che cresce, poi un respiro senza nuove sfere
+  waveT += dt;
+  if (waveT > WAVE_PUSH + waveBreath()) waveT = 0;
+  // ondata: durante la pioggia di sfere niente pause di respiro
+  if (surgeT >= 0) { surgeT += dt; if (surgeT >= SURGE_LEN) { surgeT = -1; surgeNext = R(30, 40); } }
+  else if ((surgeNext -= dt) <= 0) {
+    if (groundFill() < 0.6) { surgeT = 0; if (!banner) banner = { text: 'PIOGGIA DI SFERE!', sub: 'TANTE MA PIU LENTE', t: 1.6 }; sfx.surge(); }
+    else surgeNext = 5;                                   // fila quasi piena: rimanda un po'
+  }
+  if (!inBreath() || surgeT >= 0) {
+    spawnTimer -= dt;
+    if (spawnTimer <= 0) spawnTimer = spawnDelay(spawnGroup());
+  }
+  for (const q of [...queued]) { q.t -= dt; if (q.t <= 0) { queued.splice(queued.indexOf(q), 1); q.fn(); } }
+  // potenziamenti
+  powerCd += dt;
+  if (laserT > 0) {
+    laserT = Math.max(0, laserT - realDt);
+    if ((laserTick -= realDt) <= 0) { laserTick = 0.18; sfx.laser(); }
+    laserSweep(); if (state !== 'play') return;
+    if (laserT === 0) floaters.push({ x: W / 2, y: H * 0.3, text: 'LASER FINITO', t: 1, color: '#7fd3ff' });
+  }
+  if (tripleT > 0) { tripleT = Math.max(0, tripleT - realDt); if (tripleT === 0) floaters.push({ x: W / 2, y: H * 0.3, text: 'COLPO SINGOLO', t: 1, color: '#ffe066' }); }
+  if (wantPower()) spawnPower();
+  camCd += dt;
+  if (wantCam()) spawnCam();
+  skullCd += dt;
+  if (wantSkull()) spawnSkull();
+  // aiuto invisibile (più leggero: ora ci sono i potenziamenti)
+  calmT += dt;
+  const want = groundFill() >= 0.6 ? 0.9 : calmT > 20 ? 1.06 : 1;
+  assist += (want - assist) * Math.min(1, dt * 0.8);
+  for (const k in cannonFlash) cannonFlash[k] = Math.max(0, cannonFlash[k] - dt);
+  const scale = Math.min(W, H) / 700;
+  for (const b of [...balls]) {
+    if (b.hit > 0) b.hit -= dt;
+    b.age += dt;
+    if (b.kind === 'ball' && b.mode === 'arc') {
+      // traiettoria a parabola dei cannoncini
+      b.vy += b.g * dt; b.x += b.vx * dt; b.y += b.vy * dt;
+      if (b.x < b.r) { b.x = b.r; b.vx = Math.abs(b.vx); }
+      if (b.x > W - b.r) { b.x = W - b.r; b.vx = -Math.abs(b.vx); }
+      if (b.vy > 0 && b.y + b.r >= gy) { land(b); if (state !== 'play') return; }
+    } else if (b.kind === 'ball') {
+      if (b.plummet) b.vy += 2600 * scale * dt;          // colpita dal teschio: piomba giù
+      b.y += b.vy * dt;
+      b.x = clamp(b.x + Math.cos(b.age * 1.6 + b.phase) * b.sway * dt, b.r, W - b.r);
+      if (b.y + b.r >= gy) { land(b); if (state !== 'play') return; }
+    } else if (b.kind === 'pack') {
+      b.vy = Math.min(b.vy + 520 * scale * dt, 150 * scale);      // cadono piano, come con un paracadute
+      b.vx *= Math.pow(0.4, dt);
+      b.x = clamp(b.x + b.vx * dt + Math.sin(b.age * 3 + b.phase) * 12 * dt, b.r, W - b.r);
+      b.y += b.vy * dt;
+      if (b.y + b.r >= gy) { balls.splice(balls.indexOf(b), 1); burst(b.x, gy - 4, '#c8904a', 10, 120); }
+    } else if (b.kind === 'power' || b.kind === 'skull' || b.kind === 'cam') {
+      // scende piano; se tocca terra sparisce senza entrare nella fila
+      b.y += b.vy * dt;
+      b.x = clamp(b.x + Math.cos(b.age * 1.6 + b.phase) * b.sway * dt, b.r, W - b.r);
+      if (b.y + b.r >= gy) { balls.splice(balls.indexOf(b), 1); burst(b.x, gy - 4, '#dddddd', 10, 120); }
+    } else if (b.kind === 'mini') {
+      if (!b.falling && b.age >= b.life) { b.falling = true; b.vx *= 0.2; b.vy = 200 * scale; }
+      if (b.falling) b.vy += 1800 * scale * dt;
+      b.x += b.vx * dt; b.y += b.vy * dt;
+      if (b.x < b.r) { b.x = b.r; b.vx = Math.abs(b.vx); }
+      if (b.x > W - b.r) { b.x = W - b.r; b.vx = -Math.abs(b.vx); }
+      if (!b.falling && b.y < HUD_H + b.r) { b.y = HUD_H + b.r; b.vy = Math.abs(b.vy); }
+      if (b.y + b.r >= gy) {
+        if (b.falling) { land(b); if (state !== 'play') return; }
+        else { b.y = gy - b.r; b.vy = -Math.abs(b.vy); }
+      }
+    }
+  }
+  shipContacts();
+}
+
+// ---------- navicella: movimento, spari, colpi ----------
+function updateShip(dt) {
+  ship.inv = Math.max(0, ship.inv - dt);
+  const max = shipMaxV(), prev = ship.x;
+  if (keyL || keyR) { ship.tx = null; ship.x += ((keyR ? 1 : 0) - (keyL ? 1 : 0)) * max * 0.75 * dt; }
+  else if (ship.tx !== null) { const d = ship.tx - ship.x; ship.x += clamp(d, -max * dt, max * dt); }
+  ship.x = clampShip(ship.x);
+  ship.v = dt > 0 ? (ship.x - prev) / dt : 0;
+  // fuoco automatico (non nel bonus e non col laser acceso)
+  if (mode === 'normal' && laserT <= 0) { if ((ship.fireT -= dt) <= 0) { ship.fireT = FIRE_GAP; fire(); } }
+  // i colpi salgono; ognuno prende la prima cosa che incontra
+  for (const u of [...bullets]) {
+    const y0 = u.y;
+    u.x += u.vx * dt; u.y += u.vy * dt;
+    if (u.y < HUD_H - 10 || u.x < -10 || u.x > W + 10) { bullets.splice(bullets.indexOf(u), 1); continue; }
+    let best = null;
+    for (const b of balls) {
+      if (b.kind === 'ball' && b.plummet) continue;
+      if (Math.abs(b.x - u.x) > b.r + 3) continue;
+      if (b.y - b.r > y0 || b.y + b.r < u.y) continue;
+      if (!best || b.y > best.y) best = b;
+    }
+    if (best) {
+      bullets.splice(bullets.indexOf(u), 1);
+      hitBall(best);
+      if (state !== 'play') return;
+    }
+  }
+}
+// la navicella tocca qualcosa: le sfere la danneggiano, il resto si raccoglie
+function shipContacts() {
+  const top = shipTop(), hw = shipW() / 2;
+  for (const b of [...balls]) {
+    if (!balls.includes(b)) continue;
+    if (Math.abs(b.x - ship.x) > hw * 0.8 + b.r * 0.75) continue;
+    if (b.y + b.r * 0.75 < top + shipH() * 0.15 || b.y - b.r > shipBottom()) continue;
+    if (b.kind === 'ball') {
+      if (b.plummet || ship.inv > 0 || (b.mode === 'arc' && b.vy < 0)) continue;   // in salita dai cannoncini non fa danni
+      shipHit(b);
+    } else hitBall(b, true);
+    if (state !== 'play') return;
+  }
+}
+function shipHit(b) {
+  balls.splice(balls.indexOf(b), 1);
+  burst(b.x, b.y, b.color, 20, 260); burst(ship.x, shipTop() + shipH() / 2, '#ffffff', 16, 200);
+  ship.lives--; ship.inv = INVULN; redT = 0.4; shake = Math.max(shake, 16);
+  if (combo >= 10) floaters.push({ x: W / 2, y: groundY() - 40, text: 'COMBO PERSA', t: 1, color: '#ff8a8a' });
+  combo = 0; calmT = 0;
+  sfx.hurt();
+  if (ship.lives <= 0) { floaters.push({ x: ship.x, y: shipTop() - 20, text: 'NAVICELLA DISTRUTTA!', t: 2, color: '#ff3b3b' }); gameOver(); return; }
+  floaters.push({ x: ship.x, y: shipTop() - 20, text: `COLPITA! SCUDI ${ship.lives}`, t: 1.3, color: '#ff5050' });
+}
+
+// ---------- Draw ----------
+function roundRect(x, y, w, h, rad) {
+  ctx.beginPath();
+  ctx.moveTo(x + rad, y);
+  ctx.arcTo(x + w, y, x + w, y + h, rad);
+  ctx.arcTo(x + w, y + h, x, y + h, rad);
+  ctx.arcTo(x, y + h, x, y, rad);
+  ctx.arcTo(x, y, x + w, y, rad);
+  ctx.closePath();
+}
+function text(str, x, y, size, color, align = 'center', outline = true) {
+  let mw = textW(str, size);
+  const max = W - 16;
+  if (mw > max) { size *= max / mw; mw = max; }
+  const x0 = align === 'center' ? x - mw / 2 : (align === 'right' ? x - mw : x);
+  blitStr(str, x0, y - size / 2, size, color, outline);
+}
+function blinkOn() { return Math.floor(performance.now() / 500) % 2 === 0; }
+
+function drawCity(list, color, base, winA, day) {
+  ctx.fillStyle = rgb(color);
+  for (const b of list) {
+    const bx = b.x * W, bw = b.w * W, bh = b.h * H, by = base - bh;
+    ctx.fillRect(bx, by, bw, bh + 2);
+    if (b.antenna) ctx.fillRect(bx + bw * 0.45, by - bh * 0.15, 2, bh * 0.15);
+  }
+  // finestre: di giorno vetri chiari, di sera e di notte alcune si accendono
+  for (const b of list) {
+    const bx = b.x * W, bw = b.w * W, bh = b.h * H, by = base - bh;
+    const cw = bw / (b.cols * 2 + 1), ch = bh / (b.rows * 2 + 1);
+    if (cw < 2 || ch < 2) continue;
+    for (let r = 0; r < b.rows; r++) for (let c = 0; c < b.cols; c++) {
+      const x = bx + cw * (c * 2 + 1), y = by + ch * (r * 2 + 1);
+      if (winA > 0.05 && b.wins[r * b.cols + c]) { ctx.fillStyle = `rgba(255,214,107,${winA.toFixed(2)})`; ctx.fillRect(x, y, cw, ch); }
+      else if (day > 0.05) { ctx.fillStyle = `rgba(255,255,255,${(0.18 * day).toFixed(2)})`; ctx.fillRect(x, y, cw, ch); }
+    }
+  }
+}
+
+/* ===== AMBIENTAZIONI: copia di shared/scenes.js (non modificare qui) ===== */
+// =====================================================================
+//  AMBIENTAZIONI — un posto diverso per ogni livello (condiviso dai tre giochi a caduta)
+//  1 Mare · 2 Città · 3 Montagna · 4 Spazio · 5 Giappone · 6 New York · 7 Parigi · 8 Salerno
+//  I 4 sottolivelli restano giorno / tramonto / sera / notte: cielo, sole, luna e stelle arrivano
+//  dal tema del gioco (bg); qui si disegna il paesaggio, che si scurisce e accende le luci di notte.
+//  Tutto è disegnato con il codice: nessuna immagine o risorsa esterna.
+// =====================================================================
+
+const SCENES = [
+  { name: 'MARE',     ground: ['#e8c98a', '#2a2a3a'], draw: scSea },
+  { name: 'CITTÀ',    ground: ['#4a4f5a', '#121218'], draw: scCity },
+  { name: 'MONTAGNA', ground: ['#5b8f3a', '#14231a'], draw: scMountain },
+  { name: 'SPAZIO',   ground: ['#8a8a92', '#2c2c34'], draw: scSpace, space: true },
+  { name: 'GIAPPONE', ground: ['#6f9e4f', '#17251a'], draw: scJapan },
+  { name: 'NEW YORK', ground: ['#55585f', '#141418'], draw: scNewYork },
+  { name: 'PARIGI',   ground: ['#8b8579', '#1e1d22'], draw: scParis },
+  { name: 'SALERNO',  ground: ['#d9c7a3', '#2b2830'], draw: scSalerno },
+];
+// quale ambientazione: nel gioco dipende dal livello, nel menu scorrono tutte
+function sceneIdx() {
+  if (state === 'title' || state === 'board') return Math.floor(performance.now() / 8000) % SCENES.length;
+  return (level - 1) % SCENES.length;
+}
+const sceneName = () => SCENES[sceneIdx()].name;
+const sceneNameFor = lv => SCENES[(lv - 1) % SCENES.length].name;
+
+// ---------- colori: giorno → notte, con un velo caldo al tramonto ----------
+const scHx = h => [parseInt(h.slice(1, 3), 16), parseInt(h.slice(3, 5), 16), parseInt(h.slice(5, 7), 16)];
+const scNight = () => Math.min(1, bg.stars * 1.1);
+const scWarm = () => Math.max(0, 1 - Math.abs(bg.sunY - 0.55) / 0.25) * (1 - scNight());
+function scTint(dayHex, nightHex, a = 1) {
+  const n = scNight(), w = scWarm(), d = scHx(dayHex), k = scHx(nightHex);
+  let c = d.map((v, i) => v + (k[i] - v) * n);
+  c = [c[0] + (255 - c[0]) * 0.12 * w, c[1] * (1 - 0.04 * w), c[2] * (1 - 0.18 * w)];
+  return `rgba(${c.map(v => v | 0).join(',')},${a})`;
+}
+function scRand(seed) { let a = seed; return () => { a |= 0; a = a + 0x6D2B79F5 | 0; let t = Math.imul(a ^ a >>> 15, 1 | a); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }; }
+
+// palazzi generati una volta (coordinate relative): w, h in frazioni di larghezza/altezza schermo
+function scGenBuildings(seed, wmin, wmax, hmin, hmax, gap = 0.006) {
+  const r = scRand(seed), list = [];
+  let x = -0.02;
+  while (x < 1.02) {
+    const w = wmin + r() * (wmax - wmin), h = hmin + r() * (hmax - hmin);
+    const cols = Math.max(2, Math.round(w * 45)), rows = Math.max(2, Math.round(h * 28));
+    list.push({ x, w, h, cols, rows, wins: Array.from({ length: cols * rows }, () => r() < 0.55), top: r() });
+    x += w + gap;
+  }
+  return list;
+}
+const SC_CITY_FAR = scGenBuildings(11, 0.05, 0.1, 0.16, 0.34), SC_CITY_NEAR = scGenBuildings(12, 0.07, 0.13, 0.07, 0.2);
+const SC_NY_FAR = scGenBuildings(21, 0.03, 0.07, 0.18, 0.42, 0.004), SC_NY_NEAR = scGenBuildings(22, 0.05, 0.1, 0.08, 0.22);
+const SC_PARIS = scGenBuildings(31, 0.08, 0.14, 0.09, 0.14, 0.002);
+const SC_STARS2 = Array.from({ length: 220 }, (_, i) => { const r = scRand(500 + i); return { x: r(), y: r() * 0.85, s: r() * 1.8 + 0.4, p: r() * 6.28 }; });
+const SC_PETALS = Array.from({ length: 26 }, (_, i) => { const r = scRand(900 + i); return { x: r(), y: r(), s: 0.5 + r(), p: r() * 6.28 }; });
+
+function scBuildings(list, base, body, opts = {}) {
+  const n = scNight();
+  ctx.fillStyle = body;
+  for (const b of list) {
+    const bx = b.x * W, bw = b.w * W, bh = b.h * H, by = base - bh;
+    ctx.fillRect(bx, by, bw, bh + 2);
+    if (opts.mansard) { ctx.fillStyle = opts.mansard; ctx.beginPath(); ctx.moveTo(bx - 2, by); ctx.lineTo(bx + bw * 0.12, by - bh * 0.22); ctx.lineTo(bx + bw * 0.88, by - bh * 0.22); ctx.lineTo(bx + bw + 2, by); ctx.fill(); ctx.fillStyle = body; }
+    else if (b.top > 0.7) ctx.fillRect(bx + bw * 0.45, by - bh * 0.15, 2, bh * 0.15);           // antenna
+  }
+  // finestre: di giorno vetri chiari, di notte molte si accendono
+  for (const b of list) {
+    const bx = b.x * W, bw = b.w * W, bh = b.h * H, by = base - bh;
+    const cw = bw / (b.cols * 2 + 1), ch = bh / (b.rows * 2 + 1);
+    if (cw < 2 || ch < 2) continue;
+    for (let rr = 0; rr < b.rows; rr++) for (let c = 0; c < b.cols; c++) {
+      const x = bx + cw * (c * 2 + 1), y = by + ch * (rr * 2 + 1);
+      if (n > 0.25 && b.wins[rr * b.cols + c]) { ctx.fillStyle = `rgba(255,214,107,${(n * (opts.dim || 1)).toFixed(2)})`; ctx.fillRect(x, y, cw, ch); }
+      else if (n < 0.8) { ctx.fillStyle = `rgba(255,255,255,${(0.16 * (1 - n)).toFixed(2)})`; ctx.fillRect(x, y, cw, ch); }
+    }
+  }
+}
+function scWaveBand(base, amp, freq, phase, color) {
+  ctx.fillStyle = color; ctx.beginPath(); ctx.moveTo(0, H);
+  for (let x = 0; x <= W; x += 6) ctx.lineTo(x, base - Math.sin(x * freq + phase) * amp - Math.sin(x * freq * 2.7 - phase * 1.3) * amp * 0.5);
+  ctx.lineTo(W, H); ctx.fill();
+}
+function scRidge(seed, base, hMin, hMax, step, color) {
+  const r = scRand(seed);
+  ctx.fillStyle = color; ctx.beginPath(); ctx.moveTo(0, H); ctx.lineTo(0, base - hMin * H);
+  for (let x = 0; x <= W + step; x += step) ctx.lineTo(x, base - (hMin + r() * (hMax - hMin)) * H);
+  ctx.lineTo(W, H); ctx.fill();
+}
+function scSunMoonReflection(horizon, gy, t) {
+  const refl = (x, a, c) => {
+    if (a < 0.02) return;
+    for (let i = 0; i < 9; i++) {
+      const yy = horizon + 6 + i * (gy - horizon) / 10, ww = (16 + i * 10) * (0.7 + 0.3 * Math.sin(t * 3 + i));
+      ctx.fillStyle = `rgba(${c},${(a * (0.5 - i * 0.04)).toFixed(2)})`; ctx.fillRect(x - ww / 2, yy, ww, 3);
+    }
+  };
+  if (bg.sunY < 0.95) refl(W * 0.78, bg.sunA, bg.sunC.map(v => v | 0).join(','));
+  refl(W * 0.18, bg.moon, '235,240,255');
+}
+
+// ---------- 1 · MARE ----------
+function scSea(gy, t) {
+  const horizon = gy - H * 0.22;
+  ctx.fillStyle = scTint('#1e90c8', '#0d2247'); ctx.fillRect(0, horizon, W, gy - horizon);
+  scSunMoonReflection(horizon, gy, t);
+  const bx = ((t * 18) % (W + 120)) - 60, by = horizon + 4;                     // barchetta a vela
+  ctx.fillStyle = scTint('#1572a8', '#081530');
+  ctx.beginPath(); ctx.moveTo(bx - 18, by); ctx.lineTo(bx + 18, by); ctx.lineTo(bx + 12, by + 6); ctx.lineTo(bx - 12, by + 6); ctx.fill();
+  ctx.beginPath(); ctx.moveTo(bx, by - 2); ctx.lineTo(bx, by - 30); ctx.lineTo(bx + 16, by - 4); ctx.fill();
+  scWaveBand(horizon + (gy - horizon) * 0.45, 5, 0.012, t * 0.8, scTint('#2aa4dc', '#10285a'));
+  scWaveBand(horizon + (gy - horizon) * 0.72, 7, 0.009, -t * 1.1, scTint('#1572a8', '#081530'));
+}
+
+// ---------- 2 · CITTÀ ----------
+function scCity(gy) {
+  scBuildings(SC_CITY_FAR, gy, scTint('#9fb7d0', '#141a33'), { dim: 0.6 });
+  scBuildings(SC_CITY_NEAR, gy, scTint('#5f7690', '#0b0f22'));
+}
+
+// ---------- 3 · MONTAGNA ----------
+function scMountain(gy) {
+  // catena lontana con le cime innevate
+  const r = scRand(77), peaks = [];
+  for (let x = -0.1; x < 1.1; x += 0.16 + r() * 0.08) peaks.push([x, 0.22 + r() * 0.2]);
+  ctx.fillStyle = scTint('#8fa9c9', '#1b2340'); ctx.beginPath(); ctx.moveTo(-10, gy);
+  peaks.forEach(([x, h], i) => { const next = peaks[i + 1]; ctx.lineTo(x * W, gy - h * H); if (next) ctx.lineTo((x + next[0]) / 2 * W, gy - Math.min(h, next[1]) * 0.55 * H); });
+  ctx.lineTo(W + 10, gy); ctx.fill();
+  ctx.fillStyle = scTint('#ffffff', '#9aa6c8');
+  for (const [x, h] of peaks) {
+    const px = x * W, py = gy - h * H, d = h * H * 0.28;
+    ctx.beginPath(); ctx.moveTo(px, py); ctx.lineTo(px + d * 0.75, py + d); ctx.lineTo(px + d * 0.3, py + d * 0.8); ctx.lineTo(px, py + d * 1.05);
+    ctx.lineTo(px - d * 0.35, py + d * 0.8); ctx.lineTo(px - d * 0.75, py + d); ctx.fill();
+  }
+  scRidge(78, gy, 0.06, 0.12, 40, scTint('#5f8a6a', '#122019'));
+  // abeti
+  const rt = scRand(79);
+  ctx.fillStyle = scTint('#2f6b3a', '#0a1a10');
+  for (let x = 0; x < W; x += 16 + rt() * 22) {
+    const h = (0.05 + rt() * 0.05) * H, y = gy - rt() * 6;
+    ctx.beginPath(); ctx.moveTo(x, y - h); ctx.lineTo(x + h * 0.32, y); ctx.lineTo(x - h * 0.32, y); ctx.fill();
+  }
+}
+
+// ---------- 4 · SPAZIO ----------
+function scSpaceSky(t) {
+  const g = ctx.createLinearGradient(0, 0, 0, H);
+  g.addColorStop(0, '#04030f'); g.addColorStop(1, '#1a0f3d');
+  ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
+  // nebulose
+  [[0.25, 0.3, '120,60,200'], [0.7, 0.18, '40,160,200'], [0.5, 0.55, '200,60,140']].forEach(([x, y, c], i) => {
+    const rr = Math.min(W, H) * (0.35 + 0.05 * Math.sin(t * 0.2 + i));
+    const ng = ctx.createRadialGradient(x * W, y * H, 0, x * W, y * H, rr);
+    ng.addColorStop(0, `rgba(${c},0.28)`); ng.addColorStop(1, `rgba(${c},0)`);
+    ctx.fillStyle = ng; ctx.fillRect(0, 0, W, H);
+  });
+  for (const s of SC_STARS2) { ctx.globalAlpha = 0.5 + 0.5 * Math.sin(t * 2 + s.p); ctx.fillStyle = '#fff'; ctx.fillRect(s.x * W, s.y * H, s.s, s.s); }
+  ctx.globalAlpha = 1;
+}
+function scSpace(gy, t) {
+  // pianeta con anelli
+  const px = W * 0.76, py = H * 0.24, pr = Math.min(W, H) * 0.1;
+  const pg = ctx.createRadialGradient(px - pr * 0.4, py - pr * 0.4, pr * 0.1, px, py, pr);
+  pg.addColorStop(0, '#ffd9a0'); pg.addColorStop(1, '#c0642c');
+  ctx.strokeStyle = 'rgba(255,220,170,0.7)'; ctx.lineWidth = pr * 0.12;
+  ctx.beginPath(); ctx.ellipse(px, py, pr * 1.9, pr * 0.45, -0.35, Math.PI, Math.PI * 2); ctx.stroke();
+  ctx.fillStyle = pg; ctx.beginPath(); ctx.arc(px, py, pr, 0, 6.28); ctx.fill();
+  ctx.beginPath(); ctx.ellipse(px, py, pr * 1.9, pr * 0.45, -0.35, 0, Math.PI); ctx.stroke();
+  // la Terra, piccola e lontana
+  const ex = W * 0.2, ey = H * 0.16, er = Math.min(W, H) * 0.035;
+  ctx.fillStyle = '#2f7fe0'; ctx.beginPath(); ctx.arc(ex, ey, er, 0, 6.28); ctx.fill();
+  ctx.fillStyle = '#3fbf6a'; ctx.beginPath(); ctx.arc(ex - er * 0.3, ey - er * 0.1, er * 0.45, 0, 6.28); ctx.fill();
+  // suolo lunare con crateri
+  scRidge(41, gy, 0.02, 0.06, 60, '#6c6c78');
+  const r = scRand(42);
+  ctx.fillStyle = 'rgba(40,40,50,0.45)';
+  for (let i = 0; i < 9; i++) { ctx.beginPath(); ctx.ellipse(r() * W, gy - r() * H * 0.03, 10 + r() * 26, 3 + r() * 5, 0, 0, 6.28); ctx.fill(); }
+}
+
+// ---------- 5 · GIAPPONE ----------
+function scJapan(gy, t) {
+  // monte Fuji
+  const fx = W * 0.68, top = gy - Math.min(H * 0.42, W * 0.5), half = Math.min(W * 0.42, H * 0.6);
+  ctx.fillStyle = scTint('#7d8fb3', '#1a2140');
+  ctx.beginPath(); ctx.moveTo(fx - half, gy); ctx.lineTo(fx - half * 0.12, top); ctx.lineTo(fx + half * 0.12, top); ctx.lineTo(fx + half, gy); ctx.fill();
+  ctx.fillStyle = scTint('#ffffff', '#a8b0d0');
+  const sn = (gy - top) * 0.3, wAt = y => half * 0.12 + (y - top) * (half * 0.88) / (gy - top), ws = wAt(top + sn);
+  ctx.beginPath(); ctx.moveTo(fx - half * 0.12, top); ctx.lineTo(fx + half * 0.12, top); ctx.lineTo(fx + ws, top + sn);
+  for (let i = 1; i < 6; i++) ctx.lineTo(fx + ws - (i / 6) * 2 * ws, top + sn * (i % 2 ? 0.7 : 1));   // bordo frastagliato della neve
+  ctx.lineTo(fx - ws, top + sn); ctx.fill();
+  scWaveBand(gy - H * 0.04, 6, 0.008, 1, scTint('#6f9e4f', '#15241a'));
+  // pagoda
+  const pgx = W * 0.17, base = gy - 4, tier = Math.min(H * 0.06, 34), pw = tier * 2.2;
+  for (let i = 0; i < 4; i++) {
+    const w = pw * (1 - i * 0.16), y = base - tier * (i + 1);
+    ctx.fillStyle = scTint('#7a2e2a', '#2a1010'); ctx.fillRect(pgx - w * 0.35, y, w * 0.7, tier);
+    ctx.fillStyle = scTint('#3b3b46', '#101018');
+    ctx.beginPath(); ctx.moveTo(pgx - w * 0.62, y + tier * 0.15); ctx.lineTo(pgx - w * 0.4, y - tier * 0.12); ctx.lineTo(pgx + w * 0.4, y - tier * 0.12); ctx.lineTo(pgx + w * 0.62, y + tier * 0.15); ctx.fill();
+  }
+  ctx.fillRect(pgx - 1.5, base - tier * 4.9, 3, tier * 0.9);
+  // torii rosso
+  const tx = W * 0.42, th = Math.min(H * 0.1, 60), tw = th * 1.2;
+  ctx.fillStyle = scTint('#d0342c', '#4a1010');
+  ctx.fillRect(tx - tw * 0.38, gy - th, th * 0.1, th); ctx.fillRect(tx + tw * 0.28, gy - th, th * 0.1, th);
+  ctx.fillRect(tx - tw * 0.55, gy - th * 1.02, tw * 1.1, th * 0.1); ctx.fillRect(tx - tw * 0.45, gy - th * 0.8, tw * 0.9, th * 0.07);
+  // ciliegi in fiore
+  const r = scRand(55);
+  for (let i = 0; i < 4; i++) {
+    const cx = (0.05 + i * 0.27 + r() * 0.05) * W, ch = (0.05 + r() * 0.03) * H;
+    ctx.fillStyle = scTint('#5a3a2a', '#1a1010'); ctx.fillRect(cx - 2, gy - ch, 4, ch);
+    ctx.fillStyle = scTint('#f7b6d2', '#5a3a55');
+    for (let j = 0; j < 5; j++) { ctx.beginPath(); ctx.arc(cx + (r() - 0.5) * ch * 0.9, gy - ch - r() * ch * 0.4, ch * (0.22 + r() * 0.15), 0, 6.28); ctx.fill(); }
+  }
+  // petali che volano
+  ctx.fillStyle = scTint('#ffc7de', '#8a5a7a', 0.85);
+  for (const p of SC_PETALS) {
+    const x = ((p.x * W + t * 25 * p.s) % (W + 20)) - 10, y = ((p.y * gy + t * 30 * p.s) % gy);
+    ctx.beginPath(); ctx.ellipse(x, y, 3, 1.6, t * p.s + p.p, 0, 6.28); ctx.fill();
+  }
+}
+
+// ---------- 6 · NEW YORK ----------
+function scNewYork(gy) {
+  scBuildings(SC_NY_FAR, gy, scTint('#8ea3bd', '#121933'), { dim: 0.6 });
+  const body = scTint('#6a7f99', '#0c1124'), n = scNight();
+  // grattacielo a gradoni con la guglia
+  const ex = W * 0.56, ew = Math.max(30, W * 0.07), eh = Math.min(H * 0.5, gy * 0.7);
+  ctx.fillStyle = body;
+  ctx.fillRect(ex - ew / 2, gy - eh * 0.62, ew, eh * 0.62);
+  ctx.fillRect(ex - ew * 0.36, gy - eh * 0.78, ew * 0.72, eh * 0.18);
+  ctx.fillRect(ex - ew * 0.22, gy - eh * 0.9, ew * 0.44, eh * 0.14);
+  ctx.fillRect(ex - ew * 0.08, gy - eh * 0.98, ew * 0.16, eh * 0.1);
+  ctx.fillRect(ex - 1.5, gy - eh * 1.12, 3, eh * 0.16);
+  // torre affusolata
+  const tx = W * 0.82, tw = Math.max(26, W * 0.06), th = Math.min(H * 0.58, gy * 0.8);
+  ctx.beginPath(); ctx.moveTo(tx - tw / 2, gy); ctx.lineTo(tx - tw * 0.18, gy - th); ctx.lineTo(tx + tw * 0.18, gy - th); ctx.lineTo(tx + tw / 2, gy); ctx.fill();
+  ctx.fillRect(tx - 1, gy - th * 1.12, 2, th * 0.12);
+  if (n > 0.3) { ctx.fillStyle = `rgba(255,80,80,${n.toFixed(2)})`; ctx.fillRect(tx - 2, gy - th * 1.13, 4, 4); ctx.fillRect(ex - 2, gy - eh * 1.13, 4, 4); }
+  // ponte sospeso sul fiume
+  const deck = gy - H * 0.05, b1 = W * 0.06, b2 = W * 0.3, ph = H * 0.16;
+  ctx.fillStyle = scTint('#6a6f80', '#151826'); ctx.fillRect(0, deck, W * 0.38, 4);
+  [b1, b2].forEach(x => { ctx.fillRect(x - 6, deck - ph, 12, ph + 4); });
+  ctx.strokeStyle = scTint('#6a6f80', '#151826'); ctx.lineWidth = 1.5;
+  ctx.beginPath(); ctx.moveTo(-W * 0.1, deck - ph * 0.3); ctx.quadraticCurveTo((-W * 0.1 + b1) / 2, deck - ph * 0.1, b1, deck - ph);
+  ctx.quadraticCurveTo((b1 + b2) / 2, deck + ph * 0.1, b2, deck - ph); ctx.quadraticCurveTo(b2 + W * 0.06, deck - ph * 0.2, W * 0.38, deck); ctx.stroke();
+  for (let x = b1 + 8; x < b2; x += 10) { const tt = (x - b1) / (b2 - b1); ctx.beginPath(); ctx.moveTo(x, deck); ctx.lineTo(x, deck - ph + ph * 1.1 * 4 * tt * (1 - tt)); ctx.stroke(); }
+  scBuildings(SC_NY_NEAR.filter(b => b.x > 0.38), gy, scTint('#56687f', '#0a0e1c'));
+}
+
+// ---------- 7 · PARIGI ----------
+function scParis(gy, t) {
+  const n = scNight();
+  scBuildings(SC_PARIS, gy, scTint('#e6d8bd', '#2a2736'), { mansard: scTint('#7d8aa0', '#1a1d2a'), dim: 0.8 });
+  // la torre di ferro
+  const cx = W * 0.6, h = Math.min(H * 0.62, gy * 0.85), bw = h * 0.42, top = gy - h;
+  const col = scTint('#6b4f3a', '#1a1418');
+  ctx.fillStyle = col;
+  const leg = side => {
+    ctx.beginPath();
+    ctx.moveTo(cx + side * bw / 2, gy); ctx.quadraticCurveTo(cx + side * bw * 0.22, gy - h * 0.25, cx + side * bw * 0.12, gy - h * 0.42);
+    ctx.lineTo(cx + side * bw * 0.04, gy - h * 0.42); ctx.quadraticCurveTo(cx + side * bw * 0.12, gy - h * 0.2, cx + side * bw * 0.3, gy); ctx.fill();
+  };
+  leg(-1); leg(1);
+  ctx.beginPath(); ctx.moveTo(cx - bw * 0.3, gy - h * 0.16); ctx.quadraticCurveTo(cx, gy - h * 0.3, cx + bw * 0.3, gy - h * 0.16);
+  ctx.lineTo(cx + bw * 0.27, gy - h * 0.2); ctx.quadraticCurveTo(cx, gy - h * 0.34, cx - bw * 0.27, gy - h * 0.2); ctx.fill();   // arco
+  ctx.fillRect(cx - bw * 0.3, gy - h * 0.25, bw * 0.6, h * 0.03);                                                                       // 1° piano
+  ctx.beginPath(); ctx.moveTo(cx - bw * 0.14, gy - h * 0.42); ctx.lineTo(cx - bw * 0.04, top + h * 0.08); ctx.lineTo(cx + bw * 0.04, top + h * 0.08); ctx.lineTo(cx + bw * 0.14, gy - h * 0.42); ctx.fill();
+  ctx.fillRect(cx - bw * 0.17, gy - h * 0.44, bw * 0.34, h * 0.025);                                                                    // 2° piano
+  ctx.fillRect(cx - bw * 0.06, top + h * 0.06, bw * 0.12, h * 0.025);
+  ctx.fillRect(cx - 1.5, top, 3, h * 0.08);
+  // traliccio
+  ctx.strokeStyle = scTint('#8a6a50', '#2a2026', 0.6); ctx.lineWidth = 1;
+  for (let y = gy - h * 0.42; y > top + h * 0.1; y -= 8) { const k = (gy - h * 0.42 - y) / (h * 0.32); const w = bw * (0.14 - 0.1 * Math.min(1, k)); ctx.beginPath(); ctx.moveTo(cx - w, y); ctx.lineTo(cx + w, y - 8); ctx.moveTo(cx + w, y); ctx.lineTo(cx - w, y - 8); ctx.stroke(); }
+  // di notte la torre brilla
+  if (n > 0.3) {
+    for (let i = 0; i < 40; i++) {
+      const tt = i / 40, side = i % 2 ? 1 : -1, y = gy - tt * h * 0.95, w = bw * (0.5 - 0.46 * Math.sqrt(tt));
+      if (Math.sin(t * 8 + i * 1.7) > 0.3) { ctx.fillStyle = `rgba(255,236,150,${n.toFixed(2)})`; ctx.fillRect(cx + side * w * 0.5 - 1, y, 2.5, 2.5); }
+    }
+  }
+  // lampioni
+  for (let x = W * 0.08; x < W; x += W * 0.22) {
+    ctx.fillStyle = scTint('#2a2a30', '#0a0a10'); ctx.fillRect(x - 1, gy - 34, 2, 34);
+    ctx.fillStyle = n > 0.25 ? `rgba(255,220,130,${(0.5 + n * 0.5).toFixed(2)})` : scTint('#2a2a30', '#0a0a10');
+    ctx.beginPath(); ctx.arc(x, gy - 36, 4, 0, 6.28); ctx.fill();
+  }
+}
+
+// ---------- 8 · SALERNO ----------
+function scSalerno(gy, t) {
+  const n = scNight(), horizon = gy - H * 0.16;
+  ctx.fillStyle = scTint('#1e90c8', '#0d2247'); ctx.fillRect(0, horizon, W, gy - horizon);
+  scSunMoonReflection(horizon, gy, t);
+  // la collina con il castello
+  const hx0 = W * 0.38, peakX = W * 0.86, peakY = gy - Math.min(H * 0.4, gy * 0.55);
+  ctx.fillStyle = scTint('#6a8f4a', '#15211a');
+  ctx.beginPath(); ctx.moveTo(hx0, gy); ctx.quadraticCurveTo(W * 0.6, gy - H * 0.06, W * 0.72, peakY + H * 0.08);
+  ctx.quadraticCurveTo(peakX, peakY - H * 0.02, W + 10, peakY + H * 0.04); ctx.lineTo(W + 10, gy); ctx.fill();
+  const cw = Math.min(W * 0.16, 110), ch = cw * 0.4, cxx = peakX - cw / 2, cyy = peakY - ch * 0.6;
+  ctx.fillStyle = scTint('#c9b38f', '#3a3340');
+  ctx.fillRect(cxx, cyy, cw, ch); ctx.fillRect(cxx + cw * 0.62, cyy - ch * 0.6, cw * 0.24, ch * 0.6);
+  for (let x = cxx; x < cxx + cw; x += 8) ctx.fillRect(x, cyy - 5, 5, 5);
+  for (let x = cxx + cw * 0.62; x < cxx + cw * 0.86; x += 7) ctx.fillRect(x, cyy - ch * 0.6 - 5, 4, 5);
+  // case colorate sul pendio
+  const r = scRand(88), colors = ['#f4a6a0', '#f7d77a', '#f2b36b', '#f5f0e6', '#e8c3a0', '#c9e0f0'];
+  for (let row = 0; row < 5; row++) for (let i = 0; i < 6; i++) {
+    const tt = (i + r() * 0.5) / 6, x = hx0 + (W * 0.78 - hx0) * tt, slope = gy - (gy - (peakY + H * 0.1)) * tt * 0.9;
+    const y = slope + row * Math.min(14, H * 0.02) + 6, w = 14 + r() * 12, h = 10 + r() * 8;
+    if (y + h > gy - 2) continue;
+    ctx.fillStyle = scTint(colors[Math.floor(r() * colors.length)], '#2a2633'); ctx.fillRect(x, y, w, h);
+    ctx.fillStyle = n > 0.3 && r() < 0.6 ? `rgba(255,214,107,${n.toFixed(2)})` : 'rgba(0,0,0,0.18)';
+    ctx.fillRect(x + w * 0.3, y + h * 0.35, 3, 3);
+  }
+  // lungomare con le palme
+  ctx.fillStyle = scTint('#b8a88a', '#2a2630'); ctx.fillRect(0, gy - 4, W, 4);
+  for (let x = W * 0.06; x < W * 0.45; x += W * 0.11) {
+    const ph = Math.min(H * 0.1, 64), sway = Math.sin(t * 1.2 + x) * 3;
+    ctx.strokeStyle = scTint('#7a5a3a', '#1a1410'); ctx.lineWidth = 3;
+    ctx.beginPath(); ctx.moveTo(x, gy - 4); ctx.quadraticCurveTo(x + 6, gy - ph * 0.5, x + 4 + sway, gy - ph); ctx.stroke();
+    ctx.strokeStyle = scTint('#2f7a3a', '#0d1a10'); ctx.lineWidth = 2.5;
+    for (let k = 0; k < 6; k++) {
+      const a = -Math.PI / 2 + (k - 2.5) * 0.55, L = ph * 0.38;
+      ctx.beginPath(); ctx.moveTo(x + 4 + sway, gy - ph);
+      ctx.quadraticCurveTo(x + 4 + sway + Math.cos(a) * L * 0.7, gy - ph + Math.sin(a) * L * 0.7 - 6, x + 4 + sway + Math.cos(a) * L, gy - ph + Math.sin(a) * L + 8);
+      ctx.stroke();
+    }
+  }
+}
+
+// ---------- disegno completo dello sfondo ----------
+function drawBackground(time) {
+  const sc = SCENES[sceneIdx()];
+  if (sc.space) scSpaceSky(time);
+  else {
+    const g = ctx.createLinearGradient(0, 0, 0, H);
+    g.addColorStop(0, rgb(bg.top)); g.addColorStop(1, rgb(bg.bot));
+    ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
+    if (bg.stars > 0.01) {
+      for (const s of STARS) { ctx.globalAlpha = bg.stars * (0.5 + 0.5 * Math.sin(time * 2 + s.p)); ctx.fillStyle = '#fff'; ctx.fillRect(s.x * W, s.y * H, s.r, s.r); }
+      ctx.globalAlpha = 1;
+    }
+    if (bg.sunA > 0.01) {
+      const sx = W * 0.78, sy = H * bg.sunY, rr = Math.min(W, H) * 0.07, c = bg.sunC.map(v => v | 0).join(',');
+      ctx.globalAlpha = bg.sunA;
+      const sg = ctx.createRadialGradient(sx, sy, rr * 0.3, sx, sy, rr * 3);
+      sg.addColorStop(0, `rgba(${c},0.55)`); sg.addColorStop(1, `rgba(${c},0)`);
+      ctx.fillStyle = sg; ctx.beginPath(); ctx.arc(sx, sy, rr * 3, 0, 6.28); ctx.fill();
+      ctx.fillStyle = rgb(bg.sunC); ctx.beginPath(); ctx.arc(sx, sy, rr, 0, 6.28); ctx.fill();
+      ctx.globalAlpha = 1;
+    }
+    if (bg.moon > 0.01) {
+      const mx = W * 0.18, my = H * 0.22, rr = Math.min(W, H) * 0.05;
+      ctx.globalAlpha = bg.moon;
+      ctx.fillStyle = 'rgba(230,235,255,0.15)'; ctx.beginPath(); ctx.arc(mx, my, rr * 2, 0, 6.28); ctx.fill();
+      ctx.fillStyle = '#eef0ff'; ctx.beginPath(); ctx.arc(mx, my, rr, 0, 6.28); ctx.fill();
+      ctx.fillStyle = 'rgba(160,165,200,0.5)';
+      [[-0.3, -0.2, 0.2], [0.25, 0.15, 0.15], [-0.05, 0.35, 0.1]].forEach(([a, b, c]) => { ctx.beginPath(); ctx.arc(mx + a * rr, my + b * rr, c * rr, 0, 6.28); ctx.fill(); });
+      ctx.globalAlpha = 1;
+    }
+  }
+  const gy = groundY();
+  sc.draw(gy, time);
+  ctx.fillStyle = sc.space ? '#55555f' : scTint(sc.ground[0], sc.ground[1]);
+  ctx.fillRect(0, gy, W, H - gy);
+  ctx.fillStyle = 'rgba(255,255,255,0.15)'; ctx.fillRect(0, gy, W, 3);
+}
+
+/* ===== FINE AMBIENTAZIONI ===== */
+
+// ---------- sfondi illustrati (solo Ball's Rain) ----------
+// immagini in pixel art nella cartella sfondi/; dove manca l'immagine resta il paesaggio disegnato dal codice.
+// Il livello 3 in questo gioco è Roma (c'è l'immagine del Colosseo al posto della città generica).
+SCENES[1].name = 'ROMA';
+// in questo gioco si parte da Salerno, poi gli altri nell'ordine di sempre
+SCENES.unshift(SCENES.pop());
+const SFONDI = { 'MARE': 'mare', 'ROMA': 'roma', 'MONTAGNA': 'montagna', 'SPAZIO': 'luna',
+  'GIAPPONE': 'giappone', 'NEW YORK': 'new_york', 'PARIGI': 'parigi', 'SALERNO': 'salerno' };
+const SFONDI_IMG = {};
+for (const k in SFONDI) {
+  const im = new Image();
+  // colore del cielo in cima all'immagine: serve a prolungare il cielo sopra, sul telefono in verticale
+  im.onload = () => {
+    const c = document.createElement('canvas'); c.width = im.naturalWidth; c.height = 4;
+    const x = c.getContext('2d'); x.drawImage(im, 0, 0);
+    const d = x.getImageData(0, 0, c.width, 4).data, sum = [0, 0, 0];
+    for (let i = 0; i < d.length; i += 4) { sum[0] += d[i]; sum[1] += d[i + 1]; sum[2] += d[i + 2]; }
+    im.sky = sum.map(v => Math.round(v / (d.length / 4)));
+  };
+  im.src = `sfondi/${SFONDI[k]}.webp`; SFONDI_IMG[k] = im;
+}
+function drawBackdrop(time) {
+  const sc = SCENES[sceneIdx()], im = SFONDI_IMG[sc.name];
+  if (!im || !im.complete || !im.naturalWidth) { drawBackground(time); return; }
+  // appoggiata in basso (il muretto fa da pavimento), larga almeno quanto lo schermo e alta almeno il 58%:
+  // sul telefono in verticale i lati si tagliano poco e sopra il cielo continua con lo stesso colore
+  const k = Math.max(W / im.naturalWidth, H * 0.58 / im.naturalHeight), iw = im.naturalWidth * k, ih = im.naturalHeight * k;
+  if (ih < H) {
+    const c = im.sky || [40, 90, 220];
+    const g = ctx.createLinearGradient(0, 0, 0, H - ih);
+    g.addColorStop(0, `rgb(${c.map(v => v * 0.8 | 0).join(',')})`); g.addColorStop(1, `rgb(${c.join(',')})`);
+    ctx.fillStyle = g; ctx.fillRect(0, 0, W, H - ih + 1);
+  }
+  ctx.imageSmoothingEnabled = false;
+  ctx.drawImage(im, (W - iw) / 2, H - ih, iw, ih);
+  ctx.imageSmoothingEnabled = true;
+  if (!sc.space) {
+    // sottolivelli: velo caldo al tramonto, blu scuro di sera e di notte
+    const n = scNight(), w = scWarm();
+    if (w > 0.01) { ctx.fillStyle = `rgba(255,120,40,${(0.22 * w).toFixed(3)})`; ctx.fillRect(0, 0, W, H); }
+    if (n > 0.01) {
+      ctx.globalCompositeOperation = 'multiply';
+      ctx.fillStyle = `rgb(${255 - 190 * n | 0},${255 - 175 * n | 0},${255 - 105 * n | 0})`; ctx.fillRect(0, 0, W, H);
+      ctx.globalCompositeOperation = 'source-over';
+      ctx.globalAlpha = n * 0.8;
+      for (const s of STARS) { ctx.globalAlpha = n * 0.8 * (0.5 + 0.5 * Math.sin(time * 2 + s.p)); ctx.fillStyle = '#fff'; ctx.fillRect(s.x * W, s.y * H * 0.5, s.r, s.r); }
+      ctx.globalAlpha = 1;
+    }
+  }
+  // fascia a terra un po' più scura, per vedere bene la fila di sfere
+  const gy = groundY();
+  ctx.fillStyle = 'rgba(0,0,0,0.25)'; ctx.fillRect(0, gy, W, H - gy);
+  ctx.fillStyle = 'rgba(255,255,255,0.15)'; ctx.fillRect(0, gy, W, 3);
+}
+
+function shade(hex, f) { return rgb(hex2rgb(hex).map(v => clamp(v * f, 0, 255))); }
+
+function drawBall(b, time) {
+  let x = b.x;
+  if (b.hit > 0) x += Math.sin(b.hit * 80) * 4;
+  const y = b.y, r = b.r;
+  ctx.save();
+  if (b.kind === 'bubble') {
+    // bolla di sapone con dentro animale/oggetto
+    const g = ctx.createRadialGradient(x - r * 0.3, y - r * 0.3, r * 0.1, x, y, r);
+    g.addColorStop(0, 'rgba(255,255,255,0.75)'); g.addColorStop(0.7, 'rgba(255,255,255,0.35)'); g.addColorStop(1, 'rgba(180,220,255,0.55)');
+    ctx.fillStyle = g; ctx.beginPath(); ctx.arc(x, y, r, 0, 6.28); ctx.fill();
+    ctx.lineWidth = 3; ctx.strokeStyle = `hsl(${(time * 60 + b.id * 18) % 360},90%,65%)`; ctx.stroke();
+    ctx.font = `${Math.round(r * 1.1)}px ${EMOJI_FONT}`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    ctx.translate(x, y + r * 0.05); ctx.rotate(Math.sin(b.phase) * 0.2);
+    ctx.fillStyle = '#000'; ctx.fillText(b.emoji, 0, 0);
+    ctx.restore();
+    return;
+  }
+  if (b.kind === 'cam') {
+    const pulse = 1 + 0.06 * Math.sin(time * 6);
+    ctx.translate(x, y); ctx.scale(pulse, pulse);
+    ctx.shadowColor = '#4cc9f0'; ctx.shadowBlur = 16;
+    ctx.fillStyle = 'rgba(255,255,255,0.85)'; ctx.beginPath(); ctx.arc(0, 0, r, 0, 6.28); ctx.fill();
+    ctx.shadowBlur = 0; ctx.lineWidth = 4; ctx.strokeStyle = '#4cc9f0'; ctx.stroke();
+    ctx.font = `${Math.round(r * 1.1)}px ${EMOJI_FONT}`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    ctx.fillStyle = '#000'; ctx.fillText('📷', 0, r * 0.06);
+    ctx.restore();
+    text('FOTO', x, y + r + 12, Math.max(10, FS * 0.7), '#ffffff');
+    return;
+  }
+  if (b.van || b.kind === 'pack') {
+    // furgoncino o pacco: le emoji del telefono, con un'ombra; il furgoncino oscilla un po'
+    ctx.translate(x, y);
+    ctx.rotate(b.van ? Math.sin(b.age * 4 + b.phase) * 0.12 : Math.sin(b.age * 3 + b.phase) * 0.25);
+    if (b.van) {
+      ctx.fillStyle = 'rgba(255,255,255,0.75)'; ctx.beginPath(); ctx.arc(0, 0, r, 0, 6.28); ctx.fill();
+      ctx.lineWidth = 3; ctx.strokeStyle = '#ffb000'; ctx.stroke();
+    }
+    ctx.shadowColor = 'rgba(0,0,0,0.35)'; ctx.shadowBlur = 6;
+    ctx.font = `${Math.round(r * (b.van ? 1.35 : 1.6))}px ${EMOJI_FONT}`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    ctx.fillStyle = '#000'; ctx.fillText(b.van ? '🚚' : '📦', 0, r * 0.06);
+    ctx.restore();
+    return;
+  }
+  if (b.pizza || b.slice) {
+    // pizza intera o spicchio: crosta, pomodoro, mozzarella e salame, disegnati con il codice
+    const n = b.slice ? b.n : pizzaSlices(), R0 = b.slice ? r * 1.25 : r;
+    ctx.translate(x, y);
+    ctx.rotate(b.slice ? b.rot + b.age * 3 : (b.phase + b.age * 0.6));
+    ctx.shadowColor = 'rgba(0,0,0,0.35)'; ctx.shadowBlur = 8;
+    const wedge = (a0, a1, rad) => { ctx.beginPath(); ctx.moveTo(0, 0); ctx.arc(0, 0, rad, a0, a1); ctx.closePath(); };
+    const a0 = b.slice ? -Math.PI / n : 0, a1 = b.slice ? Math.PI / n : 6.2832;
+    if (b.slice) ctx.translate(-R0 * 0.35, 0);          // lo spicchio ruota attorno al suo centro
+    ctx.fillStyle = '#c98a3e'; wedge(a0, a1, R0); ctx.fill();                       // crosta
+    ctx.shadowBlur = 0;
+    ctx.fillStyle = '#d9472b'; wedge(a0, a1, R0 * 0.86); ctx.fill();                // pomodoro
+    ctx.fillStyle = '#f7d675'; wedge(a0, a1, R0 * 0.8); ctx.fill();                 // mozzarella
+    ctx.fillStyle = '#b3261e';                                                     // salame
+    const dots = b.slice ? [[0.55, 0]] : [[0.5, 0.3], [0.45, 2.1], [0.55, 4.0], [0.2, 5.2], [0.62, 5.6], [0.3, 1.2]];
+    for (const [d, a] of dots) { ctx.beginPath(); ctx.arc(Math.cos(a) * R0 * d, Math.sin(a) * R0 * d, R0 * 0.13, 0, 6.28); ctx.fill(); }
+    if (!b.slice) {
+      ctx.fillStyle = '#4c9a2a';                                                   // basilico
+      for (const a of [1.6, 3.3, 4.8]) { ctx.beginPath(); ctx.ellipse(Math.cos(a) * R0 * 0.35, Math.sin(a) * R0 * 0.35, R0 * 0.09, R0 * 0.05, a, 0, 6.28); ctx.fill(); }
+      ctx.strokeStyle = 'rgba(120,70,20,0.55)'; ctx.lineWidth = 2;                  // tagli degli spicchi
+      for (let i = 0; i < n; i++) { const a = i / n * 6.2832; ctx.beginPath(); ctx.moveTo(0, 0); ctx.lineTo(Math.cos(a) * R0 * 0.86, Math.sin(a) * R0 * 0.86); ctx.stroke(); }
+    }
+    ctx.restore();
+    return;
+  }
+  if (b.kind === 'skull') {
+    const pulse = 1 + 0.12 * Math.sin(time * 10);
+    const halo = ctx.createRadialGradient(x, y, r * 0.6, x, y, r * 1.8 * pulse);
+    halo.addColorStop(0, 'rgba(255,40,40,0.65)'); halo.addColorStop(1, 'rgba(255,40,40,0)');
+    ctx.fillStyle = halo; ctx.beginPath(); ctx.arc(x, y, r * 1.8 * pulse, 0, 6.28); ctx.fill();
+    const g = ctx.createRadialGradient(x - r * 0.35, y - r * 0.35, r * 0.1, x, y, r);
+    g.addColorStop(0, '#5a5a66'); g.addColorStop(0.35, '#1a1a20'); g.addColorStop(1, '#000000');
+    ctx.fillStyle = g; ctx.beginPath(); ctx.arc(x, y, r, 0, 6.28); ctx.fill();
+    ctx.lineWidth = 3; ctx.strokeStyle = '#ff3b3b'; ctx.stroke();
+    ctx.font = `${Math.round(r * 1.05)}px ${EMOJI_FONT}`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    ctx.fillStyle = '#000'; ctx.fillText('💀', x, y + r * 0.06);
+    ctx.restore();
+    return;
+  }
+  if (b.kind === 'power') {
+    const P = POWERS[b.type], pulse = 1 + 0.08 * Math.sin(time * 8);
+    const halo = ctx.createRadialGradient(x, y, r * 0.6, x, y, r * 1.9 * pulse);
+    halo.addColorStop(0, P.color + 'aa'); halo.addColorStop(1, P.color + '00');
+    ctx.fillStyle = halo; ctx.beginPath(); ctx.arc(x, y, r * 1.9 * pulse, 0, 6.28); ctx.fill();
+    const g = ctx.createRadialGradient(x - r * 0.3, y - r * 0.3, r * 0.1, x, y, r);
+    g.addColorStop(0, '#ffffff'); g.addColorStop(1, '#dfe6f0');
+    ctx.fillStyle = g; ctx.beginPath(); ctx.arc(x, y, r, 0, 6.28); ctx.fill();
+    ctx.lineWidth = 4; ctx.strokeStyle = '#ffd23f'; ctx.stroke();
+    ctx.font = `${Math.round(r * 1.05)}px ${EMOJI_FONT}`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    ctx.fillStyle = '#000'; ctx.fillText(P.emoji, x, y + r * 0.06);
+    ctx.restore();
+    text(P.name, x, y + r + 12, Math.max(10, FS * 0.7), '#ffffff');
+    return;
+  }
+  ctx.shadowColor = b.special ? '#ffffff' : b.color;
+  ctx.shadowBlur = 8 + bg.stars * 14;
+  let fill;
+  if (b.special) {
+    fill = ctx.createConicGradient ? ctx.createConicGradient(time * 3, x, y) : null;
+    if (fill) BALL_COLORS.concat(BALL_COLORS[0]).forEach((c, i, a) => fill.addColorStop(i / (a.length - 1), c));
+    else fill = '#ffe066';
+  } else {
+    fill = ctx.createRadialGradient(x - r * 0.35, y - r * 0.35, r * 0.1, x, y, r);
+    fill.addColorStop(0, '#ffffff'); fill.addColorStop(0.25, b.color); fill.addColorStop(1, shade(b.color, 0.55));
+  }
+  ctx.fillStyle = fill;
+  ctx.beginPath(); ctx.arc(x, y, r, 0, 6.28); ctx.fill();
+  ctx.shadowBlur = 0;
+  ctx.lineWidth = 2; ctx.strokeStyle = 'rgba(0,0,0,0.35)'; ctx.stroke();
+  // riflesso lucido
+  ctx.fillStyle = 'rgba(255,255,255,0.55)';
+  ctx.beginPath(); ctx.ellipse(x - r * 0.35, y - r * 0.42, r * 0.28, r * 0.16, -0.6, 0, 6.28); ctx.fill();
+  if (b.special) {
+    // stella al centro: si riconosce che si divide
+    ctx.fillStyle = '#ffffff'; ctx.strokeStyle = '#d81b60'; ctx.lineWidth = 2;
+    ctx.beginPath();
+    for (let i = 0; i < 10; i++) {
+      const a = -Math.PI / 2 + i * Math.PI / 5 + time, rr = i % 2 ? r * 0.22 : r * 0.5;
+      ctx.lineTo(x + Math.cos(a) * rr, y + Math.sin(a) * rr);
+    }
+    ctx.closePath(); ctx.fill(); ctx.stroke();
+  }
+  ctx.restore();
+}
+
+// cannoncini quasi invisibili: si vede solo il bordino dorato della bocca (e il lampo quando sparano)
+function drawCannon(x, y, angle, flash) {
+  const s = Math.max(16, BIG_R * 0.5);
+  ctx.save();
+  ctx.translate(x, y);
+  ctx.rotate(angle);
+  ctx.fillStyle = '#ffb703';
+  ctx.fillRect(-s * 0.4, -s * 0.35, s * 0.8, s * 0.22);
+  if (flash > 0) {
+    ctx.globalAlpha = flash * 4;
+    ctx.fillStyle = '#fff3a0'; ctx.beginPath(); ctx.arc(0, -s * 0.6, s * 0.6, 0, 6.28); ctx.fill();
+    ctx.globalAlpha = 1;
+  }
+  ctx.restore();
+}
+function drawCannons() {
+  if (level < 2) return;
+  const gy = groundY();
+  CANNONS_BOTTOM.forEach((cx, i) => drawCannon(cx * W, gy, 0, cannonFlash['b' + i] || 0));
+  if (level >= 4) {
+    drawCannon(0, gy * 0.5, Math.PI / 2, cannonFlash.l || 0);
+    drawCannon(W, gy * 0.5, -Math.PI / 2, cannonFlash.r || 0);
+  }
+}
+
+
+// ---------- pulsante pausa (in alto a destra, sotto i punteggi) ----------
+function pauseBtn() {
+  const top = HUD_H;
+  return { x: W - 26, y: top + 26, r: 18 };
+}
+const onPauseBtn = (px, py) => { const b = pauseBtn(); return Math.hypot(px - b.x, py - b.y) <= b.r + 12; };
+function drawPauseBtn() {
+  if (state !== 'play' && state !== 'pause') return;
+  const b = pauseBtn();
+  ctx.save();
+  ctx.fillStyle = 'rgba(0,0,0,0.5)'; ctx.beginPath(); ctx.arc(b.x, b.y, b.r, 0, 6.28); ctx.fill();
+  ctx.strokeStyle = '#ffffff'; ctx.lineWidth = 2; ctx.stroke();
+  ctx.fillStyle = '#ffffff';
+  if (state === 'pause') { ctx.beginPath(); ctx.moveTo(b.x - 5, b.y - 8); ctx.lineTo(b.x + 8, b.y); ctx.lineTo(b.x - 5, b.y + 8); ctx.fill(); }
+  else { ctx.fillRect(b.x - 7, b.y - 8, 5, 16); ctx.fillRect(b.x + 2, b.y - 8, 5, 16); }
+  ctx.restore();
+}
+
+function hudBox(x, y, w, h, border) {
+  ctx.fillStyle = 'rgba(0,0,0,0.55)';
+  roundRect(x, y, w, h, 12); ctx.fill();
+  ctx.strokeStyle = border; ctx.lineWidth = 3; ctx.stroke();
+}
+function hudLevel() {
+  if (mode === 'bonus') return { label: `BONUS ${bonusCount}  ${bonus.found}/${BONUS_ITEMS.length}`, prog: bonus.found / BONUS_ITEMS.length, color: '#ffd23f' };
+  return { label: `LIVELLO ${level}-${sub}`, prog: cleared / quota(), color: '#7CF5C4' };
+}
+function drawHUD() {
+  const best = highscores.length ? Math.max(highscores[0].score, score) : score;
+  const { label, prog, color } = hudLevel();
+  const pauseMark = TOUCH ? 'II ' : '';
+  if (HUD_H < 60) {
+    const pad = 6, n = Math.min(13, W / 29), lab = 7;
+    ctx.fillStyle = 'rgba(0,0,0,0.4)'; ctx.fillRect(0, 0, W, HUD_H);
+    text('PUNTI', pad, pad + lab / 2, lab, '#ffe066', 'left', false);
+    ctx.save(); ctx.translate(pad, pad + lab + 4 + n / 2); ctx.scale(1 + scorePop * 0.25, 1 + scorePop * 0.25);
+    text(String(Math.floor(displayScore)).padStart(6, '0'), 0, 0, n, '#ffffff', 'left'); ctx.restore();
+    text('RECORD', W - pad, pad + lab / 2, lab, '#ff8fd8', 'right', false);
+    text(String(best).padStart(6, '0'), W - pad, pad + lab + 4 + n / 2, n, '#ffffff', 'right');
+    const side = textW('000000', n) * 1.25 + pad * 3, barW = Math.max(60, W - side * 2), barX = W / 2 - barW / 2;
+    text(pauseMark + label, W / 2, pad + 5, Math.min(10, barW / ((pauseMark + label).length * 0.86)), '#ffffff', 'center', false);
+    drawBar(barX, pad + 13, barW, 8, prog, color);
+  } else {
+    const s = FS, pad = 18, big = s * 2.1, lab = Math.max(9, big * 0.34);
+    const bw = textW('000000', big) + 20, bh = big + lab + 26;
+    hudBox(pad, pad, bw, bh, '#ffe066');
+    text('PUNTI', pad + 10, pad + 8 + lab / 2, lab, '#ffe066', 'left', false);
+    ctx.save(); ctx.translate(pad + 10, pad + 14 + lab + big / 2); ctx.scale(1 + scorePop * 0.25, 1 + scorePop * 0.25);
+    ctx.shadowColor = '#ffe066'; ctx.shadowBlur = 12 * scorePop;
+    text(String(Math.floor(displayScore)).padStart(6, '0'), 0, 0, big, '#ffffff', 'left'); ctx.restore();
+    const rx = W - pad - bw;
+    hudBox(rx, pad, bw, bh, '#ff8fd8');
+    text('RECORD', rx + 10, pad + 8 + lab / 2, lab, '#ff8fd8', 'left', false);
+    text(String(best).padStart(6, '0'), rx + 10, pad + 14 + lab + big / 2, big, '#ffffff', 'left');
+    const barW = Math.min(460, rx - (pad + bw) - 40), barX = W / 2 - barW / 2, lv = s * 1.4;
+    text(pauseMark + label, W / 2, pad + lv / 2 + 4, lv, mode === 'bonus' ? '#ffd23f' : '#ffffff');
+    drawBar(barX, pad + lv + 16, barW, 20, prog, color);
+  }
+  // misuratore della fila a terra
+  const fill = groundFill(), gy = groundY();
+  if (mode === 'normal' && combo >= 3) {
+    const m = comboMult(), cs = Math.max(11, FS * 0.8);
+    text(`COMBO ${combo}` + (m > 1 ? ` X${m}` : ''), 8, gy - 12 - cs / 2, cs, ['#ffffff', '#ffffff', '#7CF5C4', '#ffe066', '#ff8fd8'][m], 'left');
+  }
+  ctx.fillStyle = 'rgba(0,0,0,0.45)'; ctx.fillRect(0, gy - 6, W, 6);
+  ctx.fillStyle = fill > 0.7 ? (Math.sin(performance.now() / 90) > 0 ? '#ff3b3b' : '#ffb347') : (fill > 0.4 ? '#ffb347' : '#7CF5C4');
+  ctx.fillRect(0, gy - 6, W * fill, 6);
+}
+function drawBar(x, y, w, h, prog, color) {
+  ctx.fillStyle = 'rgba(0,0,0,0.55)'; roundRect(x, y, w, h, h / 2); ctx.fill();
+  if (prog > 0) { ctx.fillStyle = color; roundRect(x, y, Math.max(h, w * Math.min(1, prog)), h, h / 2); ctx.fill(); }
+  ctx.strokeStyle = '#fff'; ctx.lineWidth = h > 10 ? 3 : 2; roundRect(x, y, w, h, h / 2); ctx.stroke();
+}
+
+// riquadro del bonus: cosa cercare + tempo rimasto
+function drawBonusBox() {
+  const b = bonusBox(), [emoji, name] = bonusTarget();
+  ctx.save();
+  ctx.fillStyle = bonus.flash > 0 ? 'rgba(160,0,0,0.85)' : 'rgba(20,10,40,0.82)';
+  roundRect(b.x, b.y, b.w, b.h, 14); ctx.fill();
+  ctx.strokeStyle = '#ffd23f'; ctx.lineWidth = 3; ctx.stroke();
+  const es = b.h * 0.62;
+  ctx.font = `${Math.round(es)}px ${EMOJI_FONT}`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+  const pulse = 1 + 0.06 * Math.sin(performance.now() / 150);
+  ctx.translate(b.x + 12 + es / 2, b.y + b.h / 2 - 3); ctx.scale(pulse, pulse); ctx.fillStyle = '#000'; ctx.fillText(emoji, 0, 0);
+  ctx.restore();
+  const tx = b.x + 24 + es, ts = Math.min(FS * 0.75, (b.w - es - 36) / 11);
+  text('TROVA:', tx, b.y + b.h * 0.28, ts * 0.8, '#ffd23f', 'left', false);
+  text(name, tx, b.y + b.h * 0.56, ts * 1.15, '#ffffff', 'left', false);
+  const p = Math.max(0, bonus.time / bonus.total);
+  const barC = p > 0.5 ? '#7CF5C4' : p > 0.25 ? '#ffb347' : '#ff3b3b';
+  ctx.fillStyle = 'rgba(255,255,255,0.15)'; ctx.fillRect(b.x + 10, b.y + b.h - 12, b.w - 20, 6);
+  ctx.fillStyle = barC; ctx.fillRect(b.x + 10, b.y + b.h - 12, (b.w - 20) * p, 6);
+  text(`${Math.ceil(bonus.time)}S`, b.x + b.w - 12, b.y + b.h * 0.3, ts * 0.8, barC, 'right', false);
+}
+
+function drawBanner() {
+  if (!banner) return;
+  ctx.globalAlpha = Math.min(1, banner.t * 2);
+  const sc = 1 + Math.max(0, banner.t - 1.8) * 0.5;
+  text(banner.text, W / 2, H * 0.42, FS * 2.2 * sc, mode === 'bonus' ? '#ffd23f' : '#ffe066');
+  text(banner.sub, W / 2, H * 0.42 + FS * 3.2, FS * 1.0, '#ffffff');
+  ctx.globalAlpha = 1;
+}
+
+const uiS = () => Math.min(FS, 20, W / 28, H / 30);
+// schermo basso (telefono in orizzontale): le schermate saltano le illustrazioni per far stare tutto
+const tightUI = () => H < 560;
+function drawLeaderboard(y0) {
+  const s = uiS();
+  text('CLASSIFICA', W / 2, y0, s * 1.8, '#ff8fd8');
+  if (!highscores.length) { text('NESSUN PUNTEGGIO', W / 2, y0 + s * 4, s, '#fff'); return; }
+  const colors = ['#ffe066', '#e0e0e0', '#ffb347'];
+  const yMax = H - s * (resumeLevel() ? 12.5 : 7);
+  highscores.forEach((h, i) => {
+    const y = y0 + s * 3.5 + i * s * 2.3;
+    if (y > yMax) return;
+    const blink = i === lastEntryIdx && Math.sin(performance.now() / 120) > 0;
+    const c = blink ? '#7CF5C4' : (colors[i] || '#ffffff');
+    text(`${String(i + 1).padStart(2, ' ')}.`, W / 2 - s * 12, y, s, c, 'left');
+    text(`${h.name} ${h.diff || 'P'}`, W / 2 - s * 8, y, s, c, 'left');
+    text(String(h.score).padStart(6, '0'), W / 2 + s * 0.5, y, s, c, 'left');
+    text(`L${h.level}`, W / 2 + s * 12, y, s * 0.8, c, 'right');
+  });
+}
+
+function drawOverlay(time) {
+  const s = uiS();
+  const START = TOUCH ? 'TOCCA LO SCHERMO PER GIOCARE' : 'CLIC O INVIO PER GIOCARE';
+  if (state === 'title') {
+    ctx.fillStyle = 'rgba(0,0,0,0.35)'; ctx.fillRect(0, 0, W, H);
+    text('NUCLIO', W / 2, H * 0.1, s * 3.6, '#7CF5C4');
+    text('BLASTER', W / 2, H * 0.1 + s * 4.4, s * 3.6, '#ffe066');
+    if (!tightUI()) drawShipSprite(W / 2, H * 0.1 + s * 8.6, s * 0.28);
+    text('LA NAVICELLA CONTRO LA PIOGGIA DI SFERE', W / 2, H * 0.1 + s * 7.8 + (tightUI() ? 0 : s * 1.6), s * 0.75, '#ff8fd8');
+    const y = H * 0.1 + s * 10 + (tightUI() ? 0 : s * 1.6);
+    text(TOUCH ? 'TRASCINA IL DITO: LA NAVICELLA SPARA DA SOLA' : 'MOUSE O FRECCE: LA NAVICELLA SPARA DA SOLA', W / 2, y, s * 0.75, '#fff');
+    text(`SE TI COLPISCONO PERDI UNO SCUDO (NE HAI ${SHIP_LIVES})`, W / 2, y + s * 1.8, s * 0.75, '#fff');
+    text('SE LA FILA A TERRA SI RIEMPIE, HAI PERSO', W / 2, y + s * 3.6, s * 0.75, '#ff8a8a');
+    const by = y + s * 7.5, r0 = Math.min(BIG_R, W / 12);
+    const demo = tightUI() ? [] : [[0, '5 PT'], [1, '10 PT'], [2, '15 PT'], [-1, 'SI DIVIDE']];
+    demo.forEach(([sz, lbl], i) => {
+      const cx = W / 2 + (i - 1.5) * Math.min(W / 4.4, r0 * 3.2);
+      const r = sz < 0 ? r0 * 0.7 : (sz === 0 ? r0 : sz === 1 ? r0 * 0.7 : r0 * 0.5);
+      drawBall({ kind: 'ball', x: cx, y: by, r, size: sz, special: sz < 0, color: BALL_COLORS[i * 2], hit: 0 }, time);
+      text(lbl, cx, by + r0 + s * 1.2, s * 0.7, '#fff');
+    });
+    const iy = tightUI() ? y + s * 5.6 : by + r0 + s * 4;
+    if (!tightUI()) text('PASSA SOTTO SPICCHI, PACCHI E POTENZIAMENTI PER RACCOGLIERLI', W / 2, iy, s * 0.7, '#ffd23f');
+    text(TOUCH ? 'TOCCA LA BARRA IN ALTO = PAUSA' : 'ESC O P = PAUSA', W / 2, iy + (tightUI() ? 0 : s * 2), s * 0.7, '#ccc');
+    drawDiffButtons(iy + s * 4.6, s);
+    if (blinkOn()) text(START, W / 2, iy + s * 8.4, s * 1.1, '#ff8fd8');
+    if (!TOUCH) text('C = CLASSIFICA   1 2 3 = DIFFICOLTA', W / 2, iy + s * 10.4, s * 0.7, '#ccc');
+  }
+  if (state === 'bonusIntro') {
+    ctx.fillStyle = `rgba(0,0,0,${Math.min(0.65, introT * 1.5).toFixed(2)})`; ctx.fillRect(0, 0, W, H);
+    const y = H * 0.24, pop = 1 + Math.max(0, 0.3 - introT) * 1.5;
+    text(`LIVELLO ${level}`, W / 2, y, s * 2.2 * pop, '#7CF5C4');
+    text('COMPLETATO!', W / 2, y + s * 3, s * 2.2 * pop, '#7CF5C4');
+    text('ARRIVA IL', W / 2, y + s * 7.5, s * 1.4, '#ffffff');
+    text('LIVELLO BONUS!', W / 2, y + s * 10, s * 2.6 * (1 + 0.04 * Math.sin(performance.now() / 160)), '#ffd23f');
+    // le sfere del bonus in anteprima
+    const demo = tightUI() ? [] : BONUS_ITEMS.slice(0, 5), br = Math.min(bubbleR(), W / 13), by = y + s * 14.5;
+    demo.forEach(([emoji], i) => {
+      const bx = W / 2 + (i - 2) * br * 2.5, bb = by + Math.sin(performance.now() / 300 + i) * 6;
+      ctx.fillStyle = 'rgba(255,255,255,0.85)'; ctx.beginPath(); ctx.arc(bx, bb, br, 0, 6.28); ctx.fill();
+      ctx.font = `${Math.round(br * 1.1)}px ${EMOJI_FONT}`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillStyle = '#000'; ctx.fillText(emoji, bx, bb + 2);
+    });
+    const iy = tightUI() ? y + s * 13 : by + br + s * 2.5;
+    text('IL RIQUADRO IN ALTO TI DICE QUALE SFERA COLPIRE', W / 2, iy, s * 0.75, '#ffffff');
+    text(TOUCH ? 'TRASCINA PER MIRARE, STACCA IL DITO PER SPARARE' : 'MIRA COL MOUSE O LE FRECCE, CLIC O SPAZIO PER SPARARE', W / 2, iy - s * 1.8, s * 0.75, '#7fd3ff');
+    text(`HAI ${bonusTimeNext()} SECONDI - SFERA SBAGLIATA = -${BONUS_WRONG_PENALTY} SECONDI E -${withDiff(BONUS_WRONG_POINTS)} PUNTI`, W / 2, iy + s * 1.8, s * 0.75, '#ff8a8a');
+    text(`TROVALE TUTTE: +${withDiff(BONUS_PERFECT)} PUNTI`, W / 2, iy + s * 3.6, s * 0.75, '#ffe066');
+    if (introT > 0.8 && blinkOn()) text(TOUCH ? 'TOCCA PER INIZIARE' : 'CLIC O INVIO PER INIZIARE', W / 2, iy + s * 7, s * 1.2, '#ff8fd8');
+  }
+  if (state === 'pause') {
+    ctx.fillStyle = 'rgba(0,0,0,0.6)'; ctx.fillRect(0, 0, W, H);
+    text('PAUSA', W / 2, H * 0.42, s * 3, '#ffe066');
+    if (blinkOn()) text(TOUCH ? 'TOCCA PER CONTINUARE' : 'SPAZIO O CLIC PER CONTINUARE', W / 2, H * 0.42 + s * 4, s, '#fff');
+  }
+  if (state === 'over') {
+    ctx.fillStyle = `rgba(0,0,0,${Math.min(0.7, overTimer)})`; ctx.fillRect(0, 0, W, H);
+    text('GAME OVER', W / 2, H * 0.26, s * 3.4, '#ff3b3b');
+    text(`${score}`, W / 2, H * 0.26 + s * 6, s * 3.2, '#ffe066');
+    text('PUNTI', W / 2, H * 0.26 + s * 9, s, '#fff');
+    text(`SFERE ${poppedCount}   LIVELLO ${level}-${sub}   COMBO ${bestCombo}`, W / 2, H * 0.26 + s * 12, s * 0.75, '#fff');
+    if (resumeLevel()) text(`DOPO POTRAI RIPARTIRE DAL LIVELLO ${resumeLevel()}`, W / 2, H * 0.26 + s * 13.8, s * 0.7, '#7CF5C4');
+    if (overTimer > 1 && blinkOn()) text(qualifies(score) ? 'NUOVO RECORD! TOCCA' : (TOUCH ? 'TOCCA PER CONTINUARE' : 'PREMI INVIO'), W / 2, H * 0.26 + s * 15.5, s * 1.1, '#7CF5C4');
+  }
+  if (state === 'initials') {
+    ctx.fillStyle = 'rgba(0,0,0,0.75)'; ctx.fillRect(0, 0, W, H);
+    text('NUOVO RECORD!', W / 2, H * 0.18, s * 2.4, '#ffe066');
+    text(`${score} PUNTI`, W / 2, H * 0.18 + s * 3.8, s * 1.6, '#fff');
+    text('INSERISCI LE TUE INIZIALI', W / 2, H * 0.18 + s * 7.5, s, '#7CF5C4');
+    const bs = s * 4.2;
+    for (let i = 0; i < 3; i++) {
+      const x = W / 2 + (i - 1) * bs * 1.3, y = H * 0.18 + s * 13;
+      ctx.strokeStyle = i === initials.length && blinkOn() ? '#ff8fd8' : '#fff';
+      ctx.lineWidth = 4; ctx.strokeRect(x - bs / 2, y - bs / 2, bs, bs);
+      if (initials[i]) text(initials[i], x, y + 2, s * 2.6, '#ffe066');
+    }
+    text(initials.length === 3 ? (TOUCH ? 'TOCCA PER CONFERMARE' : 'INVIO PER CONFERMARE') : (TOUCH ? 'TOCCA PER SCRIVERE' : '⌫ PER CORREGGERE'), W / 2, H * 0.18 + s * 19, s * 0.8, '#ccc');
+  }
+  if (state === 'board') {
+    ctx.fillStyle = 'rgba(0,0,0,0.65)'; ctx.fillRect(0, 0, W, H);
+    drawLeaderboard(H * 0.08 + s);
+    resumeRect = null;
+    const rl = resumeLevel();
+    if (rl) {
+      const label = `RIPARTI DAL LIVELLO ${rl} - ${sceneNameFor(rl)}`, bh = s * 2.4;
+      const bw = Math.min(W - 24, textW(label, s * 0.85) + s * 2);
+      resumeRect = { x: W / 2 - bw / 2, y: H - s * 10 - bh / 2, w: bw, h: bh };
+      ctx.fillStyle = 'rgba(124,245,196,0.18)'; roundRect(resumeRect.x, resumeRect.y, bw, bh, 10); ctx.fill();
+      ctx.strokeStyle = '#7CF5C4'; ctx.lineWidth = 2; ctx.stroke();
+      text(label, W / 2, H - s * 10 + 1, s * 0.85, '#7CF5C4');
+      if (!TOUCH) text('R = RIPARTI', W / 2, H - s * 7.6, s * 0.65, '#ccc');
+    }
+    if (blinkOn()) text(START, W / 2, H - s * 5, s * 1.1, '#7CF5C4');
+    if (!TOUCH) text('ESC = MENU', W / 2, H - s * 2.5, s * 0.75, '#ccc');
+  }
+}
+
+// ---------- Navicella in pixel-art anni '90 (13 x 11 quadretti) ----------
+const SHIP_SPRITE = [
+  '......r......',
+  '.....rwr.....',
+  '.....wcw.....',
+  '....wwcww....',
+  '....wcccw....',
+  'r..bwwwwwb..r',
+  'w..bwwwwwb..w',
+  'wbbbwwrwwbbbw',
+  'wbbbbwwwbbbbw',
+  'wwbb.ggg.bbww',
+  '.g...g.g...g.',
+];
+const SHIP_COLORS = { w: '#e8f1ff', b: '#3a7bff', c: '#7CF5C4', r: '#ff4d6d', g: '#6b7590' };
+function drawShipSprite(cx, bottom, p, alpha = 1) {
+  const x0 = Math.round(cx - p * 6.5), y0 = Math.round(bottom - p * 11);
+  ctx.globalAlpha = alpha;
+  SHIP_SPRITE.forEach((row, j) => {
+    for (let i = 0; i < 13; i++) {
+      const c = row[i];
+      if (c === '.') continue;
+      ctx.fillStyle = SHIP_COLORS[c];
+      ctx.fillRect(x0 + i * p, y0 + j * p, Math.ceil(p), Math.ceil(p));
+    }
+  });
+  ctx.globalAlpha = 1;
+}
+function drawShipArea(time) {
+  const p = shipW() / 13, bottom = shipBottom(), top = shipTop(), x = ship.x;
+  // colpi
+  for (const u of bullets) {
+    ctx.fillStyle = '#10182e'; ctx.fillRect(u.x - 4, u.y - 9, 8, 18);
+    ctx.fillStyle = tripleT > 0 ? '#ffe066' : '#7fd3ff';
+    ctx.fillRect(u.x - 3, u.y - 8, 6, 16);
+    ctx.fillStyle = '#ffffff'; ctx.fillRect(u.x - 1, u.y - 6, 2, 12);
+  }
+  // laser
+  if (laserT > 0 && mode === 'normal') {
+    const lw = laserW() * (0.85 + 0.15 * Math.sin(time * 40));
+    const g = ctx.createLinearGradient(x - lw / 2, 0, x + lw / 2, 0);
+    g.addColorStop(0, 'rgba(127,211,255,0)'); g.addColorStop(0.3, 'rgba(127,211,255,0.8)'); g.addColorStop(0.5, '#ffffff');
+    g.addColorStop(0.7, 'rgba(127,211,255,0.8)'); g.addColorStop(1, 'rgba(127,211,255,0)');
+    ctx.fillStyle = g; ctx.fillRect(x - lw / 2, HUD_H, lw, top - HUD_H + p * 2);
+  }
+  // fiamma del motore
+  const fl = p * (2 + Math.abs(Math.sin(time * 30)) * 1.6);
+  ctx.fillStyle = '#ff7b00'; ctx.fillRect(x - p * 1.5, bottom, p * 3, fl);
+  ctx.fillStyle = '#ffe066'; ctx.fillRect(x - p * 0.5, bottom, p, fl * 0.7);
+  // lampeggia mentre è invulnerabile, con uno scudo trasparente
+  const blink = ship.inv > 0 && Math.floor(time * 12) % 2 === 0;
+  drawShipSprite(x, bottom, p, blink ? 0.35 : 1);
+  if (ship.inv > 0) {
+    ctx.strokeStyle = `rgba(155,140,255,${(0.3 + 0.4 * ship.inv / INVULN).toFixed(2)})`; ctx.lineWidth = 3;
+    ctx.beginPath(); ctx.ellipse(x, (top + bottom) / 2, shipW() * 0.68, shipH() * 0.72, 0, 0, 6.28); ctx.stroke();
+  }
+  // scudi rimasti: piccole navicelle in basso a destra
+  if (mode === 'normal') {
+    const q = Math.max(1.6, p * 0.38);
+    for (let i = 0; i < ship.lives; i++) drawShipSprite(W - 12 - q * 6.5 - i * q * 15, groundY() - 12, q);
+  }
+}
+
+function draw(time) {
+  ctx.save();
+  if (shake > 0) ctx.translate((Math.random() - .5) * shake, (Math.random() - .5) * shake);
+  drawBackdrop(time);
+  // posti della fila a terra: cerchi vuoti, così si vede quanti ne restano
+  if (state === 'play' || state === 'pause' || state === 'over' || state === 'bonusIntro') {
+    ctx.strokeStyle = 'rgba(255,255,255,0.35)'; ctx.lineWidth = 2;
+    for (let i = landed.length; i < GROUND_SLOTS; i++) { const p = landedPos(i); ctx.beginPath(); ctx.arc(p.x, p.y, LR - 1, 0, 6.28); ctx.stroke(); }
+  }
+  // sfere a terra: scivolano nella fila (non nel menu e in classifica)
+  if (state !== 'title' && state !== 'board') landed.forEach((l, i) => {
+    const p = landedPos(i), e = 1 - Math.pow(1 - l.t, 3);
+    const x = lerp(l.x0, p.x, e), y = lerp(l.y0, p.y, e), r = lerp(l.r0, LR, e);
+    const g = ctx.createRadialGradient(x - r * 0.3, y - r * 0.3, r * 0.1, x, y, r);
+    g.addColorStop(0, '#ffffff'); g.addColorStop(0.3, shade(l.color, 0.8)); g.addColorStop(1, shade(l.color, 0.4));
+    ctx.fillStyle = g; ctx.beginPath(); ctx.arc(x, y, r, 0, 6.28); ctx.fill();
+  });
+  if ((state === 'play' || state === 'pause' || state === 'over') && mode === 'normal') drawCannons();
+  if (state !== 'title' && state !== 'board') balls.forEach(b => drawBall(b, time));
+  if (state === 'play' || state === 'pause' || state === 'over' || state === 'photo') drawShipArea(time);
+  particles.forEach(p => { ctx.globalAlpha = Math.max(0, p.life / p.max); ctx.fillStyle = p.color; ctx.fillRect(p.x, p.y, p.size, p.size); });
+  ctx.globalAlpha = 1;
+  floaters.forEach(f => { ctx.globalAlpha = Math.max(0, Math.min(1, f.t)); text(f.text, f.x, f.y, FS * 1.1, f.color); });
+  ctx.globalAlpha = 1;
+  if (state === 'play' || state === 'pause' || state === 'over' || state === 'bonusIntro') {
+    drawHUD();
+    if (mode === 'bonus' && bonus) drawBonusBox();
+    if (slowK < 0.99 && mode === 'normal') {
+      // velo ambrato del rallentatore
+      ctx.fillStyle = `rgba(255,190,90,${((1 - slowK) / (1 - SLOW_K) * 0.16).toFixed(3)})`; ctx.fillRect(0, HUD_H, W, groundY() - HUD_H);
+    }
+    if (mode === 'normal') {
+      // tempo rimasto ai potenziamenti attivi
+      const bars = [];
+      if (laserT > 0) bars.push(['LASER', laserT, LASER_TIME, '#7fd3ff']);
+      if (tripleT > 0) bars.push(['COLPO TRIPLO', tripleT, TRIPLE_TIME, '#ffe066']);
+      if (slowT > 0) bars.push(['RALLENTATORE', slowT, SLOW_TIME, '#ffd38a']);
+      bars.forEach(([name, t, tot, col], i) => {
+        const bw = Math.min(260, W * 0.6), bx = W / 2 - bw / 2, by = HUD_H + 10 + i * 36, k = t / tot;
+        ctx.fillStyle = 'rgba(0,0,0,0.5)'; roundRect(bx - 4, by - 4, bw + 8, 30, 10); ctx.fill();
+        text(`${name} ${Math.ceil(t)}S`, W / 2, by + 7, Math.max(10, FS * 0.6), col);
+        ctx.fillStyle = 'rgba(255,255,255,0.2)'; ctx.fillRect(bx, by + 15, bw, 6);
+        ctx.fillStyle = k > 0.3 ? col : (Math.sin(performance.now() / 80) > 0 ? '#ff3b3b' : col); ctx.fillRect(bx, by + 15, bw * k, 6);
+      });
+    }
+    drawBanner();
+  }
+  ctx.restore();
+  if (redT > 0) { ctx.fillStyle = `rgba(200,0,0,${(redT / 0.5 * 0.4).toFixed(2)})`; ctx.fillRect(0, 0, W, H); }
+  if (flashT > 0) { ctx.fillStyle = `rgba(255,240,200,${(flashT / 0.35 * 0.7).toFixed(2)})`; ctx.fillRect(0, 0, W, H); }
+  drawOverlay(time);
+  drawPauseBtn();
+}
+
+let last = performance.now();
+function loop(now) {
+  const dt = Math.min(0.05, (now - last) / 1000);
+  last = now;
+  update(dt);
+  draw(now / 1000);
+  requestAnimationFrame(loop);
+}
+requestAnimationFrame(loop);
+</script>
+</body>
+</html>

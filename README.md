@@ -1,0 +1,39 @@
+# Nuclio Blaster
+
+Una navicella stile anni '90 contro la pioggia di sfere. È un gioco in un solo file HTML, senza librerie né caratteri esterni.
+
+Gioca qui: https://enzocaravano-gk.github.io/nuclio-blaster/
+
+## Come si gioca
+- La navicella sta in basso, si muove solo a destra e a sinistra e **spara da sola**.
+- **Telefono e iPad:** trascina il dito in un punto qualsiasi dello schermo. La navicella segue il movimento, così il dito non la copre.
+- **Computer:** usa il mouse oppure le frecce (o A e D). Esc o P mettono in pausa.
+- Le sfere che toccano terra riempiono la fila: quando è piena la partita finisce.
+- Se una sfera colpisce la navicella perdi uno dei **3 scudi**, poi hai 2 secondi di invulnerabilità.
+- Spicchi di pizza, pacchi, sferette e potenziamenti si possono anche **raccogliere** passandoci sotto.
+
+## Cosa c'è (preso da Ball's Rain)
+- 8 livelli con 4 sottolivelli ciascuno, ognuno con la sua ambientazione: Salerno, mare, Roma, montagna, spazio, Giappone, New York, Parigi.
+- Difficoltà Principiante, Intermedio e Master.
+- Ondate, pioggia di sfere, cannoncini, formazioni, combo e ripartenza dal livello raggiunto.
+- Le sorprese:
+  - pizza a spicchi;
+  - furgoncino con i pacchi;
+  - teschio (non colpirlo: le sfere piombano a terra);
+  - foto ricordo.
+- **Livello bonus:**
+  - colpisci la sfera giusta;
+  - sul telefono trascini per mirare e stacchi il dito per sparare;
+  - una sfera sbagliata costa tempo e punti.
+
+## Potenziamenti (dal 2° livello)
+- **Laser**: un raggio continuo per 7 secondi.
+- **Colpo triplo**: tre colpi a ventaglio per 10 secondi.
+- **Bomba**: fa esplodere tutte le sfere.
+- **Scopa**: libera 2 posti nella fila a terra.
+- **Clessidra** (dal 3° livello): le sfere rallentano per 6 secondi, mentre la navicella resta veloce.
+- **Scudo**: restituisce uno scudo perso.
+
+## Privacy
+La classifica e le scelte restano nel browser (localStorage).
+La foto ricordo resta solo sul dispositivo: non viene inviata a nessun server e il gioco non la conserva.
