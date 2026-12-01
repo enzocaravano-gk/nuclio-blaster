@@ -23,7 +23,11 @@ Gioca qui: https://enzocaravano-gk.github.io/nuclio-blaster/
   - furgoncino con i pacchi;
   - teschio (non colpirlo: le sfere piombano a terra);
   - foto ricordo (esce di rado: i colpi la attraversano, si scatta solo se la raccogli passandoci sotto col razzo).
-- **Livello bonus, il tiro a segno:**
+- **Boss, dopo ogni livello pari (2, 4, 6...):** per ora è la Sfera Madre, una sfera gigante arrabbiata che va avanti e indietro in alto e sgancia sfere.
+  - Ha una barra di energia. Ogni colpo toglie 1, ogni ondata dell'arco di plasma 6, la bomba l'8%.
+  - Sotto metà si arrabbia: si crepa, sgancia più sfere, lancia raffiche e una sfera rossa veloce mirata sul razzo.
+  - Batterla vale tanti punti. Ha la sua musica.
+- **Livello bonus (dopo i livelli 3, 7, 11...), il tiro a segno:**
   - le 20 sfere con animali e oggetti scorrono in una sola fila, appese a una sbarra come alla fiera, così nessuna copre l'altra;
   - le sfere pendono da fili di lunghezza diversa;
   - il riquadro in alto dice quale colpire: è una a caso tra quelle sullo schermo, lontana dall'ultima, quindi va cercata;

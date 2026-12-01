@@ -483,6 +483,17 @@ const BRANI = [
     }
   },
   {
+    id: 'boss', nome: 'Boss', lv: 'scontro', root: 'E2',
+    desc: 'Tema del boss: veloce e incalzante in Mi minore, basso martellante e accordi a scatti.',
+    step: 0.11,
+    righe: {
+      lead: { w: 'square', v: 0.14, notes: bars('E5 - . E5 G5 - E5 - B5 - A5 - G5 - F#5 -', 'E5 - . E5 G5 - E5 - D5 - - - B4 - - -', 'E5 - . E5 G5 - E5 - B5 - A5 - G5 - B5 -', 'C6 - B5 - A5 - G5 - F#5 - - - D#5 - - -') },
+      bass: { w: 'triangle', v: 0.42, stac: true, notes: bars('E2 . E3 . E2 . E3 . E2 . E3 . E2 . E3 .', 'C2 . C3 . C2 . C3 . D2 . D3 . D2 . D3 .', 'E2 . E3 . E2 . E3 . E2 . E3 . E2 . E3 .', 'A1 . A2 . A1 . A2 . B1 . B2 . B1 . B2 .') },
+      acc: { w: 'sawtooth', v: 0.03, stac: true, notes: stabs([ch('E4 G4 B4'), ch('E4 G4 C5'), ch('E4 G4 B4'), ch('D#4 F#4 B4')], 16, [0, 3, 6, 10, 12]) },
+      drum: { notes: L('k . h k s . h . k k h . s . h s') }
+    }
+  },
+  {
     id: 'bonus', nome: 'Bonus: la giostra', lv: 'tiro a segno', root: 'C3',
     desc: 'Motivetto da giostra della fiera, con l\'organetto e i piatti: allegro e un po\' frenetico.',
     step: 0.1,
@@ -499,7 +510,7 @@ const BRANI = [
 //  LE SECONDE PARTI (B): un'altra melodia e altri accordi, così il brano non gira sempre uguale.
 //  Forma di ogni brano: A, A con una voce in più, B, pausa (senza melodia), B con una voce in più, A.
 // ---------------------------------------------------------------------------
-const BATTUTA = { porticciolo: 6, salerno: 16, amsterdam: 6, parigi: 6, mare: 16, roma: 16, montagna: 16, spazio: 16, giappone: 16, newyork: 16, bonus: 18 };
+const BATTUTA = { porticciolo: 6, salerno: 16, amsterdam: 6, parigi: 6, mare: 16, roma: 16, montagna: 16, spazio: 16, giappone: 16, newyork: 16, boss: 16, bonus: 18 };
 const PARTI_B = {
   porticciolo: {
     lead: bars('C6 - B5 A5 - E5', 'F5 - A5 D6 - C6', 'B5 - G5 D5 - G5', 'C6 - - G5 - E5', 'A5 - C6 F5 - A5', 'D5 - F5 A5 - F5', 'G5 A5 B5 D6 - B5', 'C6 - - . . .'),
@@ -551,6 +562,11 @@ const PARTI_B = {
     lead: bars('Bb5 . . D6 . F6 - - . . D6 . C6 . Bb5 .', 'G5 - - - . . E5 . G5 . Bb5 . A5 . G5 .', 'A5 . . C6 . E6 - - . . C6 . A5 . F5 .', 'E5 - - - G5 - - - A5 - - - . . . .'),
     bass: bars('G2 . G3 . . G2 . F3 . G3 . Bb2 . C3 D3 .', 'C2 . C3 . . C2 . Bb2 . C3 . E2 . F2 G2 .', 'F2 . F3 . . F2 . E3 . F3 . A2 . C3 A2 .', 'A2 . A3 . . A2 . G3 . A2 . C#3 . E3 C#3 .'),
     acc: stabs([ch('F4 Bb4 D5'), ch('E4 Bb4 D5'), ch('E4 A4 C5'), ch('E4 G4 C#5')], 16, [2, 7, 10])
+  },
+  boss: {
+    lead: bars('B5 - - - A5 - G5 - A5 - - - B5 - - -', 'G5 - - - F#5 - E5 - F#5 - - - D#5 - - -', 'E5 - G5 - B5 - E6 - D6 - C6 - B5 - A5 -', 'B5 - - - - - - - D#6 - - - F#6 - - -'),
+    bass: bars('C2 . C3 . C2 . C3 . C2 . C3 . C2 . C3 .', 'A1 . A2 . A1 . A2 . B1 . B2 . B1 . B2 .', 'E2 . E3 . E2 . E3 . D2 . D3 . D2 . D3 .', 'B1 . B2 . B1 . B2 . B1 . B2 . B1 . B2 .'),
+    acc: stabs([ch('E4 G4 C5'), ch('E4 A4 C5'), ch('E4 G4 B4'), ch('D#4 F#4 B4')], 16, [0, 3, 6, 10, 12])
   },
   bonus: {
     lead: bars('A5 - F5 - C5 - F5 - A5 - C6 - - - . . . .', 'G5 - E5 - C5 - E5 - G5 - C6 - - - . . . .', 'B5 - G5 - D5 - G5 - B5 - D6 - - - . . . .', 'C6 - E6 - C6 - G5 - C6 - - - . . . . . .'),
@@ -702,6 +718,7 @@ function musicTick() {
   if (musicOn && !document.hidden) {
     if (state === 'intro') want = 'spazio';
     else if (state === 'bonusIntro' || (state === 'play' && mode === 'bonus')) want = 'bonus';
+    else if (state === 'play' && boss) want = 'boss';
     else if (state === 'play') want = SCENE_MUSIC[sceneName()] || null;
   }
   if (want !== musicNow) { musicNow = want; if (want) MUSIC.play(want); else MUSIC.stop(); }
@@ -1103,6 +1120,7 @@ function usePower(b) {
       if (state !== 'play' || mode !== 'normal') return;
     }
     floaters.push({ x: W / 2, y: H * 0.35, text: 'BOOM!', t: 1.2, color: '#ff7a59' });
+    if (boss) bossDamage(Math.ceil(boss.max * 0.08));
   } else if (b.type === 'clessidra') {
     slowT = SLOW_TIME;
     banner = { text: 'RALLENTATORE!', sub: 'LE SFERE SCENDONO PIANO PER 6 SECONDI', t: 1.6 };
@@ -1136,6 +1154,8 @@ function updateArcs(dt) {
       if (b.kind === 'power') usePower(b); else { pop(b); sfx.slash(); }
       if (state !== 'play' || mode !== 'normal') return;
     }
+    // l'onda di plasma che raggiunge il boss gli toglie 6 di energia (una volta per onda)
+    if (boss && !a.bossHit && Math.hypot(boss.x - a.x, boss.y - a.y) - bossR() < a.r) { a.bossHit = true; bossDamage(6); }
     if (a.r > a.max) arcs.splice(arcs.indexOf(a), 1);
   }
 }
@@ -1152,7 +1172,7 @@ function beltSpeed() { return (0.55 + 0.12 * Math.min(4, bonusCount - 1)) * ([0.
 function newGame(startLv) {
   balls = []; landed = []; particles = []; floaters = [];
   score = 0; displayScore = 0; level = 1; sub = 1; cleared = 0; poppedCount = 0; shake = 0;
-  spawnTimer = 0.4; mode = 'normal'; bonusCount = 0; bonus = null; cannonFlash = {};
+  spawnTimer = 0.4; mode = 'normal'; bonusCount = 0; bonus = null; boss = null; cannonFlash = {};
   waveT = 0; assist = 1; calmT = 0; combo = 0; bestCombo = 0; queued = [];
   powerCd = 0; plasmaLeft = 0; arcs = []; tripleT = 0; flashT = 0; slowT = 0; slowK = 1;
   ship = { x: W / 2, tx: null, v: 0, lives: SHIP_LIVES, inv: 0, fireT: 0.3 }; bullets = [];
@@ -1328,13 +1348,20 @@ function pop(b, noSplit = false) {
         color: BALL_COLORS[(i * 3) % BALL_COLORS.length], falling: false, hit: 0 });
     }
   }
-  if (b.kind === 'ball') { cleared++; if (cleared >= quota()) nextSub(); }
+  if (b.kind === 'ball' && !boss) { cleared++; if (cleared >= quota()) nextSub(); }
 }
 
 function nextSub() {
   cleared = 0; waveT = 0;
   sub++;
-  if (sub > SUBLEVELS) { sub = SUBLEVELS; bonusIntro(); return; }
+  if (sub > SUBLEVELS) {
+    sub = SUBLEVELS;
+    // dopo ogni livello pari arriva il BOSS; il bonus solo dopo i livelli 3, 7, 11...; negli altri casi si passa avanti
+    if (level % 2 === 0) startBoss();
+    else if (level % 4 === 3) bonusIntro();
+    else nextLevel(`LIVELLO ${level} COMPLETATO!`);
+    return;
+  }
   banner = { text: `LIVELLO ${level}-${sub}`, sub: `${sceneNameFor(level)} - ${THEMES[sub - 1].name}`, t: 2.2 };
   sfx.level();
 }
@@ -1410,10 +1437,95 @@ function endBonus() {
   let msg = `TROVATE ${found}/${BONUS_GOAL}`;
   if (found === BONUS_GOAL) { score += withDiff(BONUS_PERFECT); scorePop = 1; msg = `PERFETTO! +${withDiff(BONUS_PERFECT)}`; }
   mode = 'normal'; bonus = null;
+  nextLevel(msg);
+}
+// si passa al livello dopo (dopo il bonus, il boss o direttamente)
+function nextLevel(msg) {
   level++; sub = 1; cleared = 0; spawnTimer = 1.5; waveT = 0;
   if (NOVITA[level]) msg += ' · ' + NOVITA[level];
   banner = { text: `LIVELLO ${level}-1 - ${sceneNameFor(level)}`, sub: msg, t: 3 };
   sfx.level();
+}
+
+// =====================================================================
+//  BOSS — arriva alla fine di ogni livello pari (2, 4, 6...). PROVVISORIO: la "Sfera Madre",
+//  una sfera gigante arrabbiata che va avanti e indietro in alto e sgancia sfere.
+//  Per cambiarlo basta modificare BOSS_TIPO (nome, colori) e drawBoss().
+//  Ha una barra di energia; sotto metà si arrabbia (si crepa, sgancia di più e più in fretta).
+//  Le sfere che sgancia sono normali: riempiono la fila a terra e danneggiano il razzo.
+//  Colpi: 1 di danno; ogni ondata dell'arco di plasma 6; la bomba l'8% dell'energia.
+// =====================================================================
+const BOSS_TIPO = { name: 'LA SFERA MADRE', body: ['#ff9be6', '#b23aa8', '#4a1050'], angry: '#ff3b3b' };
+let boss = null;
+const bossNum = () => Math.max(1, Math.floor(level / 2));
+const bossR = () => clamp(Math.min(W, groundY() - HUD_H) * 0.16, 46, 110);
+const bossY = () => HUD_H + bossR() + 26;
+function bossMaxHp() { return Math.round((70 + 25 * bossNum()) * ([0.85, 1, 1.2][diffIdx] || 1)); }
+function startBoss() {
+  landed.forEach((l, i) => { const p = landedPos(i); burst(p.x, p.y, l.color, 8, 160); });
+  balls.forEach(b => burst(b.x, b.y, b.color, 8, 160));
+  landed = []; balls = []; queued = []; surgeT = -1; surgeNext = 99;
+  const max = bossMaxHp();
+  boss = { ...BOSS_TIPO, hp: max, max, x: W / 2, y: -bossR() * 2, t: 0, enter: 2.4, cd: 2.2, rage: 0, hit: 0, dead: 0, volley: 5, aim: 4 };
+  banner = { text: 'ATTENZIONE!', sub: `ARRIVA IL BOSS: ${boss.name}`, t: 2.6 };
+  sfx.skullIn(); shake = Math.max(shake, 10);
+}
+function bossDamage(n) {
+  if (!boss || boss.enter > 0 || boss.dead > 0) return;
+  boss.hp = Math.max(0, boss.hp - n); boss.hit = 0.12;
+  score += withDiff(2) * n; scorePop = 0.6;
+  if (!boss.rage && boss.hp <= boss.max / 2) {
+    boss.rage = 1; banner = { text: 'SI ARRABBIA!', sub: 'ORA SGANCIA PIU SFERE', t: 1.6 };
+    sfx.skull(); shake = Math.max(shake, 14);
+  } else if (Math.random() < 0.5) tone(R(180, 240), 0.06, 'square', 0.04, 0, -60);
+  if (boss.hp === 0) { boss.dead = 1.6; sfx.boom(); shake = Math.max(shake, 26); flashT = 0.35; }
+}
+// la sfera madre sgancia una sfera dalla sua pancia
+function bossDrop(dx, size, fast = 1) {
+  spawnBall('top', { x: clamp((boss.x + dx) / W, 0.03, 0.97), size });
+  const b = balls[balls.length - 1], gy = groundY();
+  b.y = boss.y + bossR() * 0.6; b.vy = (gy - b.y) / (lifeFor() * R(0.95, 1.15) * fast); b.sway = fast < 1 ? 0 : 14;
+  return b;
+}
+function updateBoss(dt) {
+  const r = bossR(), gy = groundY();
+  boss.t += dt; boss.hit = Math.max(0, boss.hit - dt);
+  if (boss.dead > 0) {
+    boss.dead -= dt;
+    if (Math.random() < 0.5) burst(boss.x + R(-r, r), boss.y + R(-r, r), ['#ff9be6', '#ffe066', '#ffffff', '#b23aa8'][Math.floor(R(0, 4))], 10, 320);
+    if (Math.random() < 0.15) noise(0.3, 160, 0.7, 0.5, 0, 'lowpass');
+    if (boss.dead <= 0) {
+      const pts = withDiff(300 + 100 * bossNum());
+      burst(boss.x, boss.y, '#ffffff', 60, 500);
+      balls.forEach(b => burst(b.x, b.y, b.color, 8, 160)); balls = [];
+      score += pts; scorePop = 1; boss = null; surgeNext = 20;
+      nextLevel(`BOSS SCONFITTO! +${pts}`);
+    }
+    return;
+  }
+  // entrata dall'alto, poi avanti e indietro (più veloce quando è arrabbiata)
+  if (boss.enter > 0) { boss.enter -= dt; boss.y = lerp(-r * 2, bossY(), 1 - Math.max(0, boss.enter) / 2.4); }
+  else boss.y = bossY() + Math.sin(boss.t * 2.2) * 8;
+  const sp = boss.rage ? 0.85 : 0.55, span = W / 2 - r - 8;
+  boss.x = W / 2 + Math.sin(boss.t * sp) * span * (0.75 + 0.25 * Math.sin(boss.t * 0.37));
+  if (boss.enter > 0) return;
+  // attacchi: sganci regolari; arrabbiata anche una raffica a ventaglio ogni tanto
+  const k = [1.15, 1, 0.9][diffIdx] || 1;
+  if ((boss.cd -= dt) <= 0) {
+    if (boss.rage) { bossDrop(-r * 0.5, pickSize()); bossDrop(r * 0.5, pickSize()); boss.cd = 1.5 * k; }
+    else { bossDrop(0, pickSize()); if (Math.random() < 0.35) bossDrop(R(-r, r), 2); boss.cd = 1.8 * k; }
+    sfx.cannon();
+  }
+  if (boss.rage && (boss.volley -= dt) <= 0) {
+    for (let i = -1; i <= 1; i++) bossDrop(i * r * 0.9, 2);
+    boss.volley = 5 * k;
+  }
+  // arrabbiata: ogni tanto una sfera veloce mirata dritta sul razzo (si vede arrivare: va colpita o schivata)
+  if (boss.rage && (boss.aim -= dt) <= 0) {
+    const b = bossDrop(0, 1, 0.55); b.x = clamp(ship.x, b.r, W - b.r); b.color = '#ff3b3b';
+    tone(660, 0.1, 'square', 0.05); tone(520, 0.12, 'square', 0.05, 0.1);
+    boss.aim = R(3.5, 5) * k;
+  }
 }
 
 function gameOver() { state = 'over'; overTimer = 0; sfx.over(); saveResume(level); }
@@ -1685,12 +1797,13 @@ function update(dt) {
   waveT += dt;
   if (waveT > WAVE_PUSH + waveBreath()) waveT = 0;
   // ondata: durante la pioggia di sfere niente pause di respiro
-  if (surgeT >= 0) { surgeT += dt; if (surgeT >= SURGE_LEN) { surgeT = -1; surgeNext = R(30, 40); } }
+  if (boss) { updateBoss(dt); if (state !== 'play') return; }
+  else if (surgeT >= 0) { surgeT += dt; if (surgeT >= SURGE_LEN) { surgeT = -1; surgeNext = R(30, 40); } }
   else if ((surgeNext -= dt) <= 0) {
     if (groundFill() < 0.6) { surgeT = 0; if (!banner) banner = { text: 'PIOGGIA DI SFERE!', sub: 'TANTE MA PIU LENTE', t: 1.6 }; sfx.surge(); }
     else surgeNext = 5;                                   // fila quasi piena: rimanda un po'
   }
-  if (!inBreath() || surgeT >= 0) {
+  if (!boss && (!inBreath() || surgeT >= 0)) {
     spawnTimer -= dt;
     if (spawnTimer <= 0) spawnTimer = spawnDelay(spawnGroup());
   }
@@ -1783,6 +1896,10 @@ function updateShip(dt) {
       bullets.splice(bullets.indexOf(u), 1);
       hitBall(best);
       if (state !== 'play') return;
+    } else if (boss && boss.enter <= 0 && !boss.dead && Math.hypot(u.x - boss.x, u.y - boss.y) < bossR()) {
+      bullets.splice(bullets.indexOf(u), 1);
+      burst(u.x, u.y, '#ffffff', 4, 120);
+      bossDamage(1);
     }
   }
 }
@@ -2459,6 +2576,7 @@ function hudBox(x, y, w, h, border) {
   ctx.strokeStyle = border; ctx.lineWidth = 3; ctx.stroke();
 }
 function hudLevel() {
+  if (boss) return { label: `BOSS ${bossNum()}: ${boss.name}`, prog: boss.hp / boss.max, color: boss.rage ? '#ff3b3b' : '#ff9be6' };
   if (mode === 'bonus') return { label: `BONUS ${bonusCount}  ${bonus.found}/${BONUS_GOAL}`, prog: bonus.found / BONUS_GOAL, color: '#ffd23f' };
   return { label: `LIVELLO ${level}-${sub}`, prog: cleared / quota(), color: '#7CF5C4' };
 }
@@ -2523,6 +2641,50 @@ function drawBelt() {
   ctx.fillStyle = 'rgba(255,255,255,0.35)';
   for (const b of balls) ctx.fillRect(b.x - 1, y + h, 2, b.y - b.r - y - h);   // il filo che regge ogni sfera
 }
+// la Sfera Madre: corpo sfumato, occhi che seguono il razzo, bocca coi denti; arrabbiata si crepa e diventa rossa
+function drawBoss(time) {
+  const r = bossR(), x = boss.x, y = boss.y, [c1, c2, c3] = boss.body;
+  ctx.save();
+  if (boss.dead > 0) { ctx.globalAlpha = Math.max(0, boss.dead / 1.6); ctx.translate(R(-6, 6), R(-6, 6)); }
+  // alone
+  ctx.fillStyle = boss.rage ? 'rgba(255,60,60,0.18)' : 'rgba(255,155,230,0.15)';
+  ctx.beginPath(); ctx.arc(x, y, r * (1.18 + 0.04 * Math.sin(time * 6)), 0, 6.28); ctx.fill();
+  const g = ctx.createRadialGradient(x - r * 0.35, y - r * 0.4, r * 0.1, x, y, r);
+  g.addColorStop(0, boss.hit > 0 ? '#ffffff' : c1); g.addColorStop(0.55, boss.hit > 0 ? '#ffd0f0' : (boss.rage ? '#d0303a' : c2)); g.addColorStop(1, c3);
+  ctx.fillStyle = g; ctx.beginPath(); ctx.arc(x, y, r, 0, 6.28); ctx.fill();
+  ctx.lineWidth = 4; ctx.strokeStyle = '#1a0420'; ctx.stroke();
+  // riflesso
+  ctx.fillStyle = 'rgba(255,255,255,0.45)'; ctx.beginPath(); ctx.ellipse(x - r * 0.42, y - r * 0.5, r * 0.2, r * 0.12, -0.6, 0, 6.28); ctx.fill();
+  // crepe quando è arrabbiata
+  if (boss.rage) {
+    ctx.strokeStyle = '#2a0610'; ctx.lineWidth = 3; ctx.beginPath();
+    ctx.moveTo(x + r * 0.2, y - r * 0.95); ctx.lineTo(x + r * 0.32, y - r * 0.6); ctx.lineTo(x + r * 0.18, y - r * 0.42); ctx.lineTo(x + r * 0.4, y - r * 0.2);
+    ctx.moveTo(x - r * 0.9, y + r * 0.2); ctx.lineTo(x - r * 0.62, y + r * 0.3); ctx.lineTo(x - r * 0.7, y + r * 0.55);
+    ctx.stroke();
+  }
+  // occhi che guardano il razzo
+  const look = clamp((ship.x - x) / W, -0.5, 0.5);
+  for (const s of [-1, 1]) {
+    const ex = x + s * r * 0.36, ey = y - r * 0.12;
+    ctx.fillStyle = '#ffffff'; ctx.beginPath(); ctx.ellipse(ex, ey, r * 0.2, r * 0.24, 0, 0, 6.28); ctx.fill();
+    ctx.fillStyle = boss.rage ? '#c00000' : '#111'; ctx.beginPath(); ctx.arc(ex + look * r * 0.18, ey + r * 0.1, r * 0.1, 0, 6.28); ctx.fill();
+    // sopracciglia arrabbiate
+    ctx.strokeStyle = '#1a0420'; ctx.lineWidth = Math.max(4, r * 0.08); ctx.beginPath();
+    ctx.moveTo(ex - s * r * 0.22, ey - r * 0.36); ctx.lineTo(ex + s * r * 0.16, ey - r * (boss.rage ? 0.2 : 0.26)); ctx.stroke();
+  }
+  // bocca coi denti
+  const mw = r * 0.62, my = y + r * 0.42, open = boss.cd < 0.35 ? 1 : 0.55;
+  ctx.fillStyle = '#2a0610'; ctx.beginPath(); ctx.ellipse(x, my, mw / 2, r * 0.13 * open + 3, 0, 0, 6.28); ctx.fill();
+  ctx.fillStyle = '#ffffff';
+  for (let i = 0; i < 5; i++) { const tx = x - mw / 2 + mw * (i + 0.5) / 5; ctx.beginPath(); ctx.moveTo(tx - mw / 12, my - r * 0.1 * open); ctx.lineTo(tx + mw / 12, my - r * 0.1 * open); ctx.lineTo(tx, my + 2); ctx.fill(); }
+  // piccole sfere che le girano attorno
+  for (let i = 0; i < 6; i++) {
+    const a = time * (boss.rage ? 2.2 : 1.3) + i * 1.047, ox = x + Math.cos(a) * r * 1.32, oy = y + Math.sin(a) * r * 0.5;
+    ctx.fillStyle = BALL_COLORS[i]; ctx.beginPath(); ctx.arc(ox, oy, Math.max(5, r * 0.09), 0, 6.28); ctx.fill();
+  }
+  ctx.restore();
+}
+
 // riquadro del bonus: cosa cercare + tempo rimasto
 function drawBonusBox() {
   const b = bonusBox(), [emoji, name] = bonusTarget();
@@ -2869,6 +3031,7 @@ function draw(time) {
     ctx.fillStyle = g; ctx.beginPath(); ctx.arc(x, y, r, 0, 6.28); ctx.fill();
   });
   if ((state === 'play' || state === 'pause' || state === 'over') && mode === 'normal') drawCannons();
+  if (boss && state !== 'title' && state !== 'board') drawBoss(time);
   if (mode === 'bonus' && bonus && state !== 'title' && state !== 'board') drawBelt();
   if (state !== 'title' && state !== 'board') balls.forEach(b => drawBall(b, time));
   if (state === 'play' || state === 'pause' || state === 'over' || state === 'photo') drawShipArea(time);
