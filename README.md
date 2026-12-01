@@ -50,6 +50,12 @@ Gioca qui: https://enzocaravano-gk.github.io/nuclio-blaster/
 - **Clessidra** (dal 3° livello): le sfere rallentano per 6 secondi, mentre la navicella resta veloce.
 - **Scudo**: restituisce uno scudo perso.
 
+## Quando la partita finisce
+
+Dalla punta del razzo sale un raggio di luce calda. Nuclio, diventato angelo con le ali luminose e l'aureola, vola verso il cielo, mentre compaiono tre frasi sul suo coraggio. L'animazione dura circa 9 secondi e dopo 2 secondi si può saltare con un tocco. Poi arriva la schermata dei punti.
+
+Il gioco è dedicato a Nunzio, al suo coraggio e alla sua voglia di aiutare gli altri.
+
 ## Privacy
 La classifica e le scelte restano nel browser (localStorage).
 La foto ricordo resta solo sul dispositivo: non viene inviata a nessun server e il gioco non la conserva.

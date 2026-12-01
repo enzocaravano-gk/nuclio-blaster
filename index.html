@@ -777,7 +777,7 @@ let state = 'title';   // title | play | pause | over | initials | board
 let mode = 'normal';   // normal | bonus
 let balls = [], landed = [], particles = [], floaters = [];
 let score = 0, level = 1, sub = 1, cleared = 0, spawnTimer = 0, poppedCount = 0, banner = null, shake = 0;
-let overTimer = 0, initials = '', lastEntryIdx = -1, scorePop = 0, displayScore = 0;
+let ascT = 0, ascNote = 0, overTimer = 0, initials = '', lastEntryIdx = -1, scorePop = 0, displayScore = 0;
 let bonusCount = 0, bonus = null;
 
 // =====================================================================
@@ -1528,7 +1528,8 @@ function updateBoss(dt) {
   }
 }
 
-function gameOver() { state = 'over'; overTimer = 0; sfx.over(); saveResume(level); }
+function gameOver() { state = 'ascend'; ascT = 0; ascNote = 0; overTimer = 0; saveResume(level); ctrlPtr = {}; keyL = keyR = false; vibrate([60, 80, 60]); }
+function endAscend() { if (state !== 'ascend') return; state = 'over'; overTimer = 0; }
 
 // ---------- ripartenza dal livello raggiunto (per ogni difficoltà) ----------
 const RESUME_KEY = HS_KEY + '_riparti';
@@ -1640,6 +1641,7 @@ canvas.addEventListener('pointerup', e => {
   else if (state === 'bonusIntro') goBonus();
   else if (state === 'board' && resumeLevel() && onResume(e.clientX - canvas.getBoundingClientRect().left, e.clientY - canvas.getBoundingClientRect().top)) newGame(resumeLevel());
   else if (state === 'title' || state === 'board') newGame();
+  else if (state === 'ascend') { if (ascT > 2) endAscend(); }
   else if (state === 'over') handleKey('Enter');
   else if (state === 'initials') { if (initials.length === 3) handleKey('Enter'); else openKeyboard(); }
 });
@@ -1670,6 +1672,7 @@ function handleKey(k) {
     else if (state === 'board' && k === 'Escape') state = 'title';
     return;
   }
+  if (state === 'ascend') { if ((k === 'Enter' || k === ' ' || k === 'Escape') && ascT > 2) endAscend(); return; }
   if (state === 'over') {
     if (overTimer < 1) return;
     if (k === 'Enter' || k === ' ') {
@@ -1769,6 +1772,7 @@ function update(dt) {
   if (banner) { banner.t -= dt; if (banner.t <= 0) banner = null; }
   landed.forEach(l => l.t = Math.min(1, l.t + dt * 3));
   if (state === 'over') overTimer += dt;
+  if (state === 'ascend') updateAscend(dt);
   if (state === 'bonusIntro') introT += dt;
   if (state === 'intro') updateIntro(dt);
   if (state !== 'play') return;
@@ -2802,6 +2806,7 @@ function drawOverlay(time) {
     if (!TOUCH) text(`V = VELOCITA TASTIERA: ${keySpeed().name}   M = MUSICA: ${musicOn ? 'SI' : 'NO'}`, W / 2, H * 0.42 + s * 6.5, s * 0.8, '#7fd3ff');
     if (TOUCH) drawMusicBtn(H * 0.42 + s * 8, s);
   }
+  if (state === 'ascend') drawAscend(time);
   if (state === 'over') {
     ctx.fillStyle = `rgba(0,0,0,${Math.min(0.7, overTimer)})`; ctx.fillRect(0, 0, W, H);
     text('GAME OVER', W / 2, H * 0.26, s * 3.4, '#ff3b3b');
@@ -2946,6 +2951,121 @@ function drawIntro(time) {
     if (t < 2.3) text('NUCLIO', nx, ny - q * 11 - 12, Math.max(10, FS * 0.6), '#ffffff');
   }
 }
+// =====================================================================
+//  ASCENSIONE: quando la partita finisce, dalla punta del razzo sale un raggio di luce calda
+//  e Nuclio, diventato angelo con le ali luminose e l'aureola, vola verso il cielo.
+//  Dedicata al coraggio di Nunzio e alla sua voglia di aiutare gli altri.
+// =====================================================================
+const ASC_LEN = 9;
+const ASC_FRASI = ["NUCLIO HA DATO TUTTO PER SALVARCI", "IL SUO CORAGGIO LO HA PORTATO IN CIELO", "ORA VEGLIA SU DI NOI"];
+const ease = u => u < 0 ? 0 : u > 1 ? 1 : u * u * (3 - 2 * u);
+function updateAscend(dt) {
+  ascT += dt;
+  // campanelle dolci: un accordo che sale (do maggiore), poi le note che accompagnano il volo
+  const NOTE = [[0.5, [523, 659, 784]], [1.6, [587, 740, 880]], [2.8, [659, 784, 988, 1319]], [4.4, [784, 988, 1175]], [6.0, [880, 1047, 1319, 1568]]];
+  while (ascNote < NOTE.length && ascT >= NOTE[ascNote][0]) {
+    NOTE[ascNote][1].forEach((f, i) => { tone(f, 1.8, 'sine', 0.045, i * 0.12); tone(f * 2, 0.9, 'triangle', 0.012, i * 0.12 + 0.02); });
+    ascNote++;
+  }
+  if (ascT >= ASC_LEN) endAscend();
+}
+// dove si trova Nuclio-angelo (centro del corpo) e quanto e' grande
+function angelPos() {
+  const p = shipW() / 13, tipY = shipTop(), topY = -p * 50;
+  const t = ascT, u = ease((t - 3.2) / 4.6);
+  const y = lerp(tipY - p * 22, topY, u * u);
+  const x = ship.x + Math.sin(t * 1.3) * p * 1.6 * Math.min(1, Math.max(0, t - 2.4));
+  return { x, y, q: Math.max(4, p * 2.1) * (0.4 + 0.6 * ease((t - 1.6) / 1.0)), a: ease((t - 1.6) / 0.9) * (1 - ease((ascT - 8.3) / 0.7)) };
+}
+function drawWing(x, y, side, q, flap, a) {
+  // un'ala fatta di piume luminose disposte a ventaglio
+  ctx.save(); ctx.translate(x, y); ctx.scale(side, 1); ctx.rotate(-0.25 - flap * 0.5);
+  for (let i = 0; i < 6; i++) {
+    const an = -0.95 + i * 0.32, len = q * (11 - Math.abs(i - 1.5) * 1.2), w = q * 2.1;
+    ctx.save(); ctx.rotate(an);
+    const g = ctx.createLinearGradient(0, 0, len, 0);
+    g.addColorStop(0, `rgba(255,248,225,${a})`); g.addColorStop(0.7, `rgba(255,236,170,${a * 0.95})`); g.addColorStop(1, `rgba(255,205,110,${a * 0.6})`);
+    ctx.fillStyle = g;
+    ctx.beginPath(); ctx.ellipse(len / 2, 0, len / 2, w / 2, 0, 0, 6.29); ctx.fill();
+    ctx.restore();
+  }
+  ctx.restore();
+}
+function drawAngel(time) {
+  const { x, y, q, a } = angelPos();
+  if (a <= 0.01) return;
+  const flap = (Math.sin(time * 5.2) + 1) / 2 * ease((ascT - 2.2) / 0.6);
+  // alone
+  const glow = ctx.createRadialGradient(x, y, 0, x, y, q * 18);
+  glow.addColorStop(0, `rgba(255,240,190,${0.55 * a})`); glow.addColorStop(0.5, `rgba(255,210,120,${0.18 * a})`); glow.addColorStop(1, 'rgba(255,200,100,0)');
+  ctx.fillStyle = glow; ctx.beginPath(); ctx.arc(x, y, q * 18, 0, 6.29); ctx.fill();
+  // ali (si aprono e poi battono piano)
+  ctx.save(); ctx.shadowColor = '#ffe9a8'; ctx.shadowBlur = q * 4;
+  const open = ease((ascT - 1.9) / 0.8);
+  if (open > 0) { drawWing(x - q * 1.5, y - q * 1.2, -1, q * open, flap, a); drawWing(x + q * 1.5, y - q * 1.2, 1, q * open, flap, a); }
+  ctx.restore();
+  // Nuclio: lo stesso dell'intro, con una veste di luce
+  ctx.globalAlpha = a;
+  drawSprite(NUCLIO_A.map((r, j) => j >= 8 ? r.replace(/[bd]/g, 'w') : r), { ...NUCLIO_C, w: '#fff6dc' }, x - q * 4, y - q * 5.5, q);
+  ctx.globalAlpha = 1;
+  // velo di luce sul corpo
+  ctx.fillStyle = `rgba(255,245,210,${0.25 * a})`; ctx.fillRect(x - q * 4, y - q * 5.5, q * 8, q * 11);
+  // aureola
+  ctx.save(); ctx.shadowColor = '#ffd75e'; ctx.shadowBlur = q * 3;
+  ctx.strokeStyle = `rgba(255,220,90,${a})`; ctx.lineWidth = Math.max(2, q * 0.8);
+  ctx.beginPath(); ctx.ellipse(x, y - q * 7.6, q * 3.4, q * 1.1, 0, 0, 6.29); ctx.stroke();
+  ctx.restore();
+  // scia di scintille dorate
+  for (let i = 0; i < 14; i++) {
+    const k = ((time * 0.7 + i / 14) % 1), sx = x + Math.sin(i * 2.3 + time * 2) * q * (3 + k * 5), sy = y + q * 5 + k * q * 26;
+    const sz = Math.max(2, q * 0.7 * (1 - k));
+    ctx.fillStyle = `rgba(255,${220 + (i % 3) * 12},${140 + (i % 4) * 25},${(1 - k) * a})`; ctx.fillRect(sx - sz / 2, sy - sz / 2, sz, sz);
+  }
+}
+function drawAscend(time) {
+  const t = ascT, p = shipW() / 13, tipY = shipTop(), x0 = ship.x;
+  const fadeOut = 1 - ease((t - 8.2) / 0.8);
+  // il cielo si scalda piano
+  const warm = ease(t / 2) * 0.32 * fadeOut;
+  const sky = ctx.createLinearGradient(0, 0, 0, H);
+  sky.addColorStop(0, `rgba(255,214,140,${warm})`); sky.addColorStop(1, `rgba(40,20,60,${warm * 0.8})`);
+  ctx.fillStyle = sky; ctx.fillRect(0, 0, W, H);
+  // il raggio: parte dalla punta del razzo e sale fino al cielo
+  const grow = ease((t - 0.4) / 1.1), topY = lerp(tipY, -10, grow);
+  if (grow > 0) {
+    const bw = p * (5 + Math.sin(time * 3) * 0.6) * (0.4 + 0.6 * grow), a = fadeOut;
+    for (const [mul, al] of [[3.2, 0.12], [1.8, 0.22], [1, 0.45], [0.35, 0.9]]) {
+      const g = ctx.createLinearGradient(x0 - bw * mul, 0, x0 + bw * mul, 0);
+      g.addColorStop(0, 'rgba(255,225,150,0)'); g.addColorStop(0.5, `rgba(255,${mul < 0.5 ? 252 : 236},${mul < 0.5 ? 235 : 180},${al * a})`); g.addColorStop(1, 'rgba(255,225,150,0)');
+      ctx.fillStyle = g;
+      ctx.beginPath(); ctx.moveTo(x0 - bw * mul * 0.45, tipY); ctx.lineTo(x0 + bw * mul * 0.45, tipY);
+      ctx.lineTo(x0 + bw * mul, topY); ctx.lineTo(x0 - bw * mul, topY); ctx.closePath(); ctx.fill();
+    }
+    // bagliore sulla punta del razzo
+    const tg = ctx.createRadialGradient(x0, tipY, 0, x0, tipY, p * 9);
+    tg.addColorStop(0, `rgba(255,255,240,${0.9 * a})`); tg.addColorStop(1, 'rgba(255,220,140,0)');
+    ctx.fillStyle = tg; ctx.beginPath(); ctx.arc(x0, tipY, p * 9, 0, 6.29); ctx.fill();
+    // pulviscolo che sale lungo il raggio
+    for (let i = 0; i < 26; i++) {
+      const k = (time * 0.35 + i * 0.137) % 1, yy = lerp(tipY, topY, k);
+      const xx = x0 + Math.sin(i * 7.1 + time * 1.7) * bw * 1.1, sz = 2 + (i % 3);
+      ctx.fillStyle = `rgba(255,248,215,${(1 - k) * 0.85 * a})`; ctx.fillRect(xx, yy, sz, sz);
+    }
+  }
+  drawAngel(time);
+  // le parole, una dopo l'altra
+  const s = uiS(), band = ease((t - 3.4) / 0.8) * fadeOut;
+  if (band > 0.01) {
+    const by = H * 0.5 - s * 1.6, bh = s * 1.9 * ASC_FRASI.length + s * 1.2;
+    ctx.fillStyle = `rgba(20,10,30,${0.45 * band})`; roundRect(8, by, W - 16, bh, 14); ctx.fill();
+  }
+  ASC_FRASI.forEach((f, i) => {
+    const a = ease((t - 3.6 - i * 1.3) / 0.8) * fadeOut;
+    if (a <= 0.01) return;
+    ctx.globalAlpha = a; text(f, W / 2, H * 0.5 + i * s * 1.9, s * 0.85, i === 2 ? '#fff3c4' : '#ffe08a'); ctx.globalAlpha = 1;
+  });
+  if (t > 2 && blinkOn()) { ctx.globalAlpha = 0.6; text(TOUCH ? 'TOCCA PER CONTINUARE' : 'INVIO PER CONTINUARE', W / 2, H - (BTN() ? 30 : 24), s * 0.6, '#ffffff'); ctx.globalAlpha = 1; }
+}
 function drawShipArea(time) {
   const p = shipW() / 13, bottom = shipBottom(), top = shipTop(), x = ship.x;
   // colpi
@@ -2988,7 +3108,7 @@ function drawShipArea(time) {
 }
 
 function drawControls() {
-  if (!BTN() || state === 'title' || state === 'board' || state === 'initials') return;
+  if (!BTN() || state === 'title' || state === 'board' || state === 'initials' || state === 'ascend') return;
   const c = ctrlRects(), h = ctrlH();
   const g = ctx.createLinearGradient(0, c.top, 0, H);
   g.addColorStop(0, '#2a2a44'); g.addColorStop(1, '#15152a');
@@ -3018,7 +3138,7 @@ function draw(time) {
   if (shake > 0) ctx.translate((Math.random() - .5) * shake, (Math.random() - .5) * shake);
   drawBackdrop(time);
   // posti della fila a terra: cerchi vuoti, così si vede quanti ne restano
-  if (state === 'play' || state === 'pause' || state === 'over' || state === 'bonusIntro' || state === 'intro') {
+  if (state === 'play' || state === 'pause' || state === 'over' || state === 'ascend' || state === 'bonusIntro' || state === 'intro') {
     ctx.strokeStyle = 'rgba(255,255,255,0.35)'; ctx.lineWidth = 2;
     for (let i = landed.length; i < GROUND_SLOTS; i++) { const p = landedPos(i); ctx.beginPath(); ctx.arc(p.x, p.y, LR - 1, 0, 6.28); ctx.stroke(); }
   }
@@ -3030,17 +3150,17 @@ function draw(time) {
     g.addColorStop(0, '#ffffff'); g.addColorStop(0.3, shade(l.color, 0.8)); g.addColorStop(1, shade(l.color, 0.4));
     ctx.fillStyle = g; ctx.beginPath(); ctx.arc(x, y, r, 0, 6.28); ctx.fill();
   });
-  if ((state === 'play' || state === 'pause' || state === 'over') && mode === 'normal') drawCannons();
+  if ((state === 'play' || state === 'pause' || state === 'over' || state === 'ascend') && mode === 'normal') drawCannons();
   if (boss && state !== 'title' && state !== 'board') drawBoss(time);
   if (mode === 'bonus' && bonus && state !== 'title' && state !== 'board') drawBelt();
-  if (state !== 'title' && state !== 'board') balls.forEach(b => drawBall(b, time));
-  if (state === 'play' || state === 'pause' || state === 'over' || state === 'photo') drawShipArea(time);
+  if (state !== 'title' && state !== 'board') { if (state === 'ascend') ctx.globalAlpha = Math.max(0, 1 - ascT / 1.6); balls.forEach(b => drawBall(b, time)); ctx.globalAlpha = 1; }
+  if (state === 'play' || state === 'pause' || state === 'over' || state === 'ascend' || state === 'photo') drawShipArea(time);
   if (state === 'intro') drawIntro(time);
   particles.forEach(p => { ctx.globalAlpha = Math.max(0, p.life / p.max); ctx.fillStyle = p.color; ctx.fillRect(p.x, p.y, p.size, p.size); });
   ctx.globalAlpha = 1;
   floaters.forEach(f => { ctx.globalAlpha = Math.max(0, Math.min(1, f.t)); text(f.text, f.x, f.y, FS * 1.1, f.color); });
   ctx.globalAlpha = 1;
-  if (state === 'play' || state === 'pause' || state === 'over' || state === 'bonusIntro') {
+  if (state === 'play' || state === 'pause' || state === 'over' || state === 'ascend' || state === 'bonusIntro') {
     drawHUD();
     if (mode === 'bonus' && bonus) drawBonusBox();
     if (slowK < 0.99 && mode === 'normal') {
