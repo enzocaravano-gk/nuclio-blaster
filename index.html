@@ -344,7 +344,9 @@ const sfx = {
 
 // =====================================================================
 //  MUSICA — un motivetto a 8 bit per ogni ambientazione, generato dal browser (nessun file audio).
-//  Spazio anche nell'intro, la giostra nel bonus. Durante la partita la musica reagisce:
+//  Spazio anche nell'intro, la giostra nel bonus. Ogni brano ha strofa e ritornello e gira in 6 parti
+//  (A, A con voce in più, B, pausa, B con voce in più, A): un giro dura da 43 a 77 secondi.
+//  Durante la partita la musica reagisce:
 //  PERICOLO (fila a terra quasi piena) accelera e aggiunge un basso d'allarme, COMBO aggiunge una voce,
 //  CLESSIDRA rallenta e abbassa il tono. Si spegne e accende col tasto M o dal menu/pausa (scelta salvata).
 // =====================================================================
@@ -380,8 +382,8 @@ const BRANI = [
     }
   },
   {
-    id: 'salerno', nome: 'Salerno', lv: 'livello 2', root: 'G2', climb: true,
-    desc: 'Marcia da festa di paese: tamburello, banda e una melodia che sale di un\'ottava a ogni giro.',
+    id: 'salerno', nome: 'Salerno', lv: 'livello 2', root: 'G2',
+    desc: 'Marcia da festa di paese: tamburello, banda e una melodia allegra con il suo ritornello.',
     step: 0.125,
     righe: {
       lead: { w: 'square', v: 0.15, notes: bars('G4 - B4 - D5 - - - B4 - D5 - G5 - - -', 'F#5 - E5 - D5 - A4 - D5 - - - . . . .', 'E5 - E5 - G5 - E5 - C5 - E5 - G5 - - -', 'F#5 - A5 - F#5 - D5 - E5 - F#5 - G5 - - -') },
@@ -414,7 +416,7 @@ const BRANI = [
     }
   },
   {
-    id: 'mare', nome: 'Mare', lv: 'livello 5', root: 'C3', waves: true,
+    id: 'mare', nome: 'Mare', lv: 'livello 5', root: 'C3', waves: true, fill: false,
     desc: 'Il più rilassato: ritmo in levare da spiaggia, onde che vanno e vengono, melodia pentatonica.',
     step: 0.165,
     righe: {
@@ -447,7 +449,7 @@ const BRANI = [
     }
   },
   {
-    id: 'spazio', nome: 'Spazio', lv: 'livello 8', root: 'E2', echo: 0.4,
+    id: 'spazio', nome: 'Spazio', lv: 'livello 8', root: 'E2', echo: 0.4, fill: false,
     desc: 'Lento e misterioso: arpeggi che girano in tondo e note che sfumano, quasi senza batteria.',
     step: 0.2,
     righe: {
@@ -492,6 +494,73 @@ const BRANI = [
     }
   }
 ];
+
+// ---------------------------------------------------------------------------
+//  LE SECONDE PARTI (B): un'altra melodia e altri accordi, così il brano non gira sempre uguale.
+//  Forma di ogni brano: A, A con una voce in più, B, pausa (senza melodia), B con una voce in più, A.
+// ---------------------------------------------------------------------------
+const BATTUTA = { porticciolo: 6, salerno: 16, amsterdam: 6, parigi: 6, mare: 16, roma: 16, montagna: 16, spazio: 16, giappone: 16, newyork: 16, bonus: 18 };
+const PARTI_B = {
+  porticciolo: {
+    lead: bars('C6 - B5 A5 - E5', 'F5 - A5 D6 - C6', 'B5 - G5 D5 - G5', 'C6 - - G5 - E5', 'A5 - C6 F5 - A5', 'D5 - F5 A5 - F5', 'G5 A5 B5 D6 - B5', 'C6 - - . . .'),
+    bass: bars('A2 - . E3 - .', 'D3 - . A2 - .', 'G2 - . D3 - .', 'C3 - . G2 - .', 'F2 - . C3 - .', 'D3 - . A2 - .', 'G2 - . B2 - .', 'C3 - . G2 - .'),
+    acc: stabs([ch('C4 E4'), ch('D4 F4'), ch('B3 D4'), ch('E4 G4'), ch('F4 A4'), ch('D4 F4'), ch('B3 F4'), ch('E4 G4')], 6, [1, 2, 4, 5])
+  },
+  salerno: {
+    lead: bars('B4 - - - E5 - G5 - B5 - - - A5 - G5 -', 'E5 - - - G5 - - - C6 - B5 - A5 - G5 -', 'D5 - G5 - B5 - D6 - B5 - G5 - D5 - - -', 'A4 - D5 - F#5 - A5 - G5 - F#5 - E5 - D5 -'),
+    bass: bars('E2 - . . B2 - . . E2 - . . B2 - . .', 'C3 - . . G2 - . . C3 - . . G2 - . .', 'G2 - . . D3 - . . G2 - . . D3 - . .', 'D2 - . . A2 - . . D2 - . . F#2 - . .'),
+    acc: stabs([ch('B3 E4 G4'), ch('C4 E4 G4'), ch('B3 D4 G4'), ch('A3 D4 F#4')], 16, [2, 6, 10, 14])
+  },
+  amsterdam: {
+    lead: bars('D5 - F5 - A5 -', 'C#5 - E5 - A5 -', 'F5 - E5 - D5 -', 'E5 - - - G5 -', 'F5 - D5 - Bb4 -', 'C5 - F5 - A5 -', 'G5 - F5 - E5 C5', 'F5 - - - . .'),
+    bass: bars('D2 - . . . .', 'A1 - . . . .', 'D2 - . . . .', 'C2 - . . . .', 'Bb1 - . . . .', 'F2 - . . . .', 'C2 - . . . .', 'F2 - . . . .'),
+    acc: stabs([ch('A3 D4 F4'), ch('G3 C#4 E4'), ch('A3 D4 F4'), ch('G3 C4 E4'), ch('Bb3 D4 F4'), ch('A3 C4 F4'), ch('G3 Bb3 E4'), ch('A3 C4 F4')], 6, [2, 4]),
+    bell: bars('. . . . . .', '. . . . . .', '. . . . . .', '. . A5 . . .', '. . . . . .', '. . . . . .', '. . . . . .', '. . F6 . . .')
+  },
+  parigi: {
+    lead: bars('G5 - C6 - E6 -', 'D6 - B5 - G5 -', 'F5 - G5 A5 G5 F5', 'E5 - C5 - - .', 'A5 - C6 - F6 -', 'E6 - D6 C6 G5 -', 'F5 - A5 - D6 C6', 'B5 - G#5 - E5 -'),
+    bass: bars('C3 - E3 - G3 -', 'G2 - B2 - D3 -', 'G2 - F3 - D3 -', 'C3 - G2 - E2 -', 'F2 - A2 - C3 -', 'C3 - E3 - G3 -', 'D3 - F3 - A3 -', 'E2 - G#2 - B2 -'),
+    acc: stabs([ch('E4 G4'), ch('D4 F4'), ch('D4 F4'), ch('E4 G4'), ch('F4 A4'), ch('E4 G4'), ch('D4 F4'), ch('D4 G#4')], 6, [2, 4])
+  },
+  mare: {
+    lead: bars('A5 - - - G5 - E5 - - - D5 - E5 - - -', 'F5 - - - E5 - C5 - - - - - . . . .', 'G5 - - - A5 - G5 - E5 - D5 - C5 - - -', 'D5 - - - E5 - - - G5 - - - - - . .'),
+    bass: bars('A2 - - - . . . . A2 - E2 - . . . .', 'F2 - - - . . . . F2 - C3 - . . . .', 'C3 - - - . . . . C3 - G2 - . . . .', 'G2 - - - . . . . G2 - D3 - . . . .'),
+    acc: stabs([ch('E4 A4 C5'), ch('F4 A4 C5'), ch('E4 G4 C5'), ch('D4 G4 B4')], 16, [2, 6, 10, 14])
+  },
+  roma: {
+    lead: bars('G5 - - - Bb5 - - - D6 - - - C6 - Bb5 -', 'A5 - - - - - - - F5 - - - D5 - - -', 'F5 - - - G5 - - - Bb5 - - - A5 - G5 -', 'A5 - - - C#6 - - - E6 - - - - - - -'),
+    bass: bars('G1 - - - - - - - G2 - - - - - - -', 'D2 - - - - - - - D3 - - - - - - -', 'Bb1 - - - - - - - Bb2 - - - - - - -', 'A1 - - - - - - - A2 - - - - - - -'),
+    acc: stabs([ch('D4 G4 Bb4'), ch('D4 F4 A4'), ch('D4 F4 Bb4'), ch('C#4 E4 A4')], 16, [0, 8], 7)
+  },
+  montagna: {
+    lead: bars('E5 - - - A5 - - - C6 - - - B5 - A5 -', 'F#5 - - - A5 - - - D6 - - - . . . .', 'D6 - - - B5 - G5 - D5 - - - G5 - - -', 'E5 - - - G5 - - - A5 - - - - - . .'),
+    bass: bars('A2 - - - - - - - E3 - - - - - - -', 'D3 - - - - - - - A2 - - - - - - -', 'G2 - - - - - - - D3 - - - - - - -', 'C3 - - - - - - - D3 - - - - - - -'),
+    acc: arp([ch('A3 C4 E4 A4'), ch('D4 F#4 A4 D5'), ch('G3 B3 D4 G4'), ch('C4 E4 G4 C5')], [0, '-', 1, '-', 2, '-', 3, '-', 2, '-', 1, '-', 2, '-', 3, '-'])
+  },
+  spazio: {
+    lead: bars('G5 - - - - - - - E6 - - - D6 - - -', 'F#5 - - - - - - - A5 - - - . . . .', 'B5 - - - - - - - G5 - - - E5 - - -', 'D#5 - - - - - - - F#5 - - - - - . .'),
+    bass: bars('C2 - - - - - - - - - - - - - - -', 'D2 - - - - - - - - - - - - - - -', 'E2 - - - - - - - - - - - - - - -', 'B1 - - - - - - - - - - - - - - -'),
+    acc: arp([ch('C4 E4 G4 B4'), ch('D4 F#4 A4 D5'), ch('E4 G4 B4 E5'), ch('B3 D#4 F#4 B4')], [0, 1, 2, 3, 2, 1, 0, 1, 2, 3, 2, 1, 0, 1, 2, 3])
+  },
+  giappone: {
+    lead: bars('A5 . . . C6 . B5 . A5 . . . E5 . . .', 'F5 . E5 . F5 . A5 . B5 - - - . . . .', 'C6 . . . B5 . A5 . F5 . . . E5 . . .', 'F5 . A5 . B5 . A5 . F5 - E5 - - - . .'),
+    bass: L('A2 - - - . . . . E2 - - - . . . .'),
+    acc: L('. . A4 . . . C5 . . . E5 . . . C5 .')
+  },
+  newyork: {
+    lead: bars('Bb5 . . D6 . F6 - - . . D6 . C6 . Bb5 .', 'G5 - - - . . E5 . G5 . Bb5 . A5 . G5 .', 'A5 . . C6 . E6 - - . . C6 . A5 . F5 .', 'E5 - - - G5 - - - A5 - - - . . . .'),
+    bass: bars('G2 . G3 . . G2 . F3 . G3 . Bb2 . C3 D3 .', 'C2 . C3 . . C2 . Bb2 . C3 . E2 . F2 G2 .', 'F2 . F3 . . F2 . E3 . F3 . A2 . C3 A2 .', 'A2 . A3 . . A2 . G3 . A2 . C#3 . E3 C#3 .'),
+    acc: stabs([ch('F4 Bb4 D5'), ch('E4 Bb4 D5'), ch('E4 A4 C5'), ch('E4 G4 C#5')], 16, [2, 7, 10])
+  },
+  bonus: {
+    lead: bars('A5 - F5 - C5 - F5 - A5 - C6 - - - . . . .', 'G5 - E5 - C5 - E5 - G5 - C6 - - - . . . .', 'B5 - G5 - D5 - G5 - B5 - D6 - - - . . . .', 'C6 - E6 - C6 - G5 - C6 - - - . . . . . .'),
+    bass: bars('F2 - . . . . C3 - . . . . F2 - . . . .', 'C3 - . . . . G2 - . . . . C3 - . . . .', 'G2 - . . . . D3 - . . . . G2 - . . . .', 'C3 - . . . . G2 - . . . . C3 - . . . .'),
+    acc: stabs([ch('F4 A4'), ch('E4 G4'), ch('D4 G4'), ch('E4 G4')], 18, [3, 5, 9, 11, 15, 17])
+  }
+};
+BRANI.forEach(b => { b.B = PARTI_B[b.id]; b.bar = BATTUTA[b.id]; });
+// la forma del brano: [parte, variazione]; '+' = una voce in più, '-' = pausa senza melodia
+const FORMA = [['A', ''], ['A', '+'], ['B', ''], ['A', '-'], ['B', '+'], ['A', '+']];
 
 // ---------------------------------------------------------------------------
 //  Motore
@@ -558,10 +627,10 @@ function tremolo(r, freqs, t, dur, vol, step) {
   for (let i = 0; i < n; i++) voce({ ...r, trem: 0 }, freqs, t + i * dur / n, dur / n * 0.8, vol * (i === 0 ? 1 : 0.75));
 }
 
-let brano = null, passo = 0, prossimo = 0, timer = null, prevLead = null;
+let brano = null, passo = 0, sez = 0, prossimo = 0, timer = null, prevLead = null;
 function play(b) {
   initAudio(); stop(false);
-  brano = b; passo = 0; prossimo = ac.currentTime + 0.08; prevLead = null;
+  brano = b; passo = 0; sez = 0; prossimo = ac.currentTime + 0.08; prevLead = null;
   echoSend.gain.value = b.echo || 0;
   Object.values(b.righe).forEach(r => r.echoOn = !!b.echo);
   timer = setInterval(scheduler, 25);
@@ -572,35 +641,51 @@ function stop(cut = true) {
 }
 const dur1 = () => brano.step / (stato.pericolo ? 1.15 : 1) / (stato.lento ? 0.75 : 1);
 const shift = () => stato.lento ? -3 : 0;
-function suona(nome, r, i, t, st) {
-  const line = r.notes, tok = line[i % line.length];
-  if (nome === 'drum') { if (tok !== '.') for (const c of tok) drum(c, t, r.soft); return; }
+// note di una riga nella parte attuale (nella parte B, se una riga manca: batteria come in A, il resto tace)
+function righe(parte) {
+  const out = [];
+  for (const [nome, r] of Object.entries(brano.righe)) {
+    const notes = parte === 'A' ? r.notes : (brano.B[nome] || (nome === 'drum' ? r.notes : null));
+    if (notes) out.push([nome, r, notes]);
+  }
+  return out;
+}
+function suona(nome, r, line, i, t, st, vari, len) {
+  let tok = line[i % line.length];
+  if (nome === 'drum') {
+    // stacco di batteria alla fine di ogni parte (non nei brani più calmi e non nella pausa)
+    const fl = brano.bar === 6 ? 3 : 4;
+    if (brano.fill !== false && vari !== '-' && i >= len - fl) tok = i === len - 1 ? 'ks' : 's';
+    if (tok !== '.') for (const c of tok) drum(c, t, r.soft || vari === '-');
+    return;
+  }
+  if (nome === 'lead' && vari === '-') return;                       // pausa: niente melodia
   if (tok === '.' || tok === '-') return;
-  let len = 1; while (len < line.length && line[(i + len) % line.length] === '-') len++;
-  let oct = 0;
-  if (nome === 'lead' && brano.climb && Math.floor(i / line.length) % 2 === 1) oct = 12;
-  const ms = (Array.isArray(tok) ? tok : [tok]).map(n => midi(n) + oct + shift());
-  const fs = ms.map(hz);
-  const dur = len * st * (r.stac ? 0.45 : 0.92);
-  const v = r.v * (nome === 'lead' && stato.pericolo ? 1.1 : 1);
+  let n = 1; while (n < line.length && line[(i + n) % line.length] === '-') n++;
+  const fs = (Array.isArray(tok) ? tok : [tok]).map(x => hz(midi(x) + shift()));
+  const dur = n * st * (r.stac ? 0.45 : 0.92);
+  let v = r.v * (nome === 'lead' && stato.pericolo ? 1.1 : 1);
+  if (nome === 'acc' && vari === '-') v *= 1.8;                       // nella pausa gli accordi vengono avanti
   if (r.trem) tremolo(r, fs, t, dur, v, st); else voce(r, fs, t, dur, v, nome === 'lead' ? prevLead : null);
   if (nome === 'lead') {
     prevLead = fs[0];
-    if (stato.combo) voce({ w: 'square', det: 0 }, fs.map(f => f * 2), t, dur, v * 0.35);   // seconda voce un'ottava sopra
+    if (vari === '+') voce({ w: 'triangle' }, fs.map(f => f / 2), t, dur, v * 0.9);      // la stessa melodia anche un'ottava sotto
+    if (stato.combo) voce({ w: 'square', det: 0 }, fs.map(f => f * 2), t, dur, v * 0.35);
   }
 }
 function scheduler() {
   if (!brano) return;
   while (prossimo < ac.currentTime + 0.12) {
-    const st = dur1(), t = prossimo;
-    for (const [nome, r] of Object.entries(brano.righe)) suona(nome, r, passo, t, st);
+    const st = dur1(), t = prossimo, [parte, vari] = FORMA[sez % FORMA.length];
+    const rr = righe(parte), len = rr.find(x => x[0] === 'lead')[2].length;
+    for (const [nome, r, line] of rr) suona(nome, r, line, passo, t, st, vari, len);
     if (stato.pericolo && passo % 2 === 0) voce({ w: 'square' }, [hz(midi(brano.root) + shift())], t, st * 0.5, 0.07);   // basso d'allarme
     if (stato.combo && passo % 2 === 1) drum('h', t, true);                                                                  // batteria più piena
     if (brano.waves && passo % 32 === 0) noise(t, st * 26, 'lowpass', 700, 0.12, st * 12);                                 // l'onda che arriva
     passo++; prossimo += st;
+    if (passo >= len) { passo = 0; sez++; }
   }
 }
-
 
   return {
     play: id => { const b = BRANI.find(x => x.id === id); if (b) try { play(b); } catch (e) {} },
