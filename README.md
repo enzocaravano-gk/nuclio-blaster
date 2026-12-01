@@ -10,7 +10,7 @@ Gioca qui: https://enzocaravano-gk.github.io/nuclio-blaster/
 - La navicella sta in basso e si muove solo a destra e a sinistra. Al computer spara da sola, sul telefono si spara col pulsante FUOCO.
 - **Telefono e iPad:** sotto il gioco c'è un pannello con ◀ ▶ e un grosso pulsante FUOCO, da tenere premuto per sparare. Nel bonus FUOCO spara un colpo alla volta.
 - **Comandi invertiti:** nel menu e in pausa il pulsante "FUOCO A DESTRA / FUOCO A SINISTRA" sposta FUOCO a sinistra e le frecce a destra, per chi si trova meglio così. La scelta resta salvata.
-- **Viaggio tra i livelli:** alla fine di ogni livello il razzo decolla, attraversa lo spazio ("IN VIAGGIO VERSO SALERNO") e atterra nella nuova città. Dura circa 5 secondi e si salta toccando lo schermo.
+- **Viaggio tra i livelli:** alla fine di ogni livello il razzo decolla col rumore dei motori e sparisce in alto; compare lo sfondo del livello dopo e il razzo scende frenando fino a terra. Appena atterra iniziano a cadere le sfere. Dura circa 4 secondi e si salta toccando lo schermo.
 - **Computer:** usa il mouse oppure le frecce (o A e D). Col tasto V, nel menu o in pausa, scegli la velocità con la tastiera: lenta, media o veloce. Esc o P mettono in pausa.
 - Le sfere che toccano terra riempiono la fila: quando è piena la partita finisce.
 - Se una sfera colpisce la navicella perdi uno dei **3 scudi**, poi hai 2 secondi di invulnerabilità. I razzi rimasti si vedono piccoli sotto il punteggio.
