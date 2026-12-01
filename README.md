@@ -51,6 +51,7 @@ Gioca qui: https://enzocaravano-gk.github.io/nuclio-blaster/
 - **Scopa**: libera 2 posti nella fila a terra.
 - **Clessidra** (dal 3° livello): le sfere rallentano per 6 secondi, mentre la navicella resta veloce.
 - **Scudo**: restituisce uno scudo perso.
+- **Fuoco rapido** 🔥 (dal 1° livello, ogni 20-30 secondi): per 15 secondi il razzo spara quasi il doppio più veloce (circa 9 colpi al secondo invece di 5). Si perde subito se il razzo viene colpito o se una sfera tocca terra.
 
 ## Quando la partita finisce
 
