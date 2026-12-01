@@ -342,6 +342,298 @@ const sfx = {
   over: () => { [400, 300, 200, 120].forEach((f, i) => tone(f, 0.3, 'sawtooth', 0.06, i * 0.22)); vibrate([80, 60, 200]); },
 };
 
+// =====================================================================
+//  MUSICA — un motivetto a 8 bit per ogni ambientazione, generato dal browser (nessun file audio).
+//  Spazio anche nell'intro, la giostra nel bonus. Durante la partita la musica reagisce:
+//  PERICOLO (fila a terra quasi piena) accelera e aggiunge un basso d'allarme, COMBO aggiunge una voce,
+//  CLESSIDRA rallenta e abbassa il tono. Si spegne e accende col tasto M o dal menu/pausa (scelta salvata).
+// =====================================================================
+const MUSIC_KEY = HS_KEY + '_musica';
+let musicOn = (() => { try { return localStorage.getItem(MUSIC_KEY) !== 'no'; } catch (e) { return true; } })();
+const MUSIC_VOL = 0.3;              // sotto gli effetti sonori, che restano ben udibili
+const MUSIC = ((getCtx) => {
+const NOTE = { C: 0, D: 2, E: 4, F: 5, G: 7, A: 9, B: 11 };
+function midi(n) { const m = n.match(/^([A-G])(#|b)?(-?\d)$/); if (!m) throw new Error('nota ' + n); return 12 * (+m[3] + 1) + NOTE[m[1]] + (m[2] === '#' ? 1 : m[2] === 'b' ? -1 : 0); }
+const hz = (m) => 440 * Math.pow(2, (m - 69) / 12);
+const L = s => s.trim().split(/\s+/);                       // una riga di passi
+const bars = (...b) => b.flatMap(L);                         // più battute di fila
+// accordi: ogni accordo dura una battuta; pattern = indici delle note per ogni passo (null = niente)
+function arp(chords, pat) { return chords.flatMap(c => pat.map(i => i === null ? '.' : (i === '-' ? '-' : c[i % c.length]))); }
+function stabs(chords, per, pos, hold = 1) {
+  return chords.flatMap(c => Array.from({ length: per }, (_, i) => pos.includes(i) ? c : (pos.some(p => i > p && i < p + hold) ? '-' : '.')));
+}
+const ch = s => s.split(' ');
+
+// ---------------------------------------------------------------------------
+//  I BRANI
+// ---------------------------------------------------------------------------
+const BRANI = [
+  {
+    id: 'porticciolo', nome: 'Porticciolo', lv: 'livello 1', root: 'C3',
+    desc: 'Tarantella leggera in 6/8: mandolino a note ribattute, basso che dondola come le onde.',
+    step: 0.15,
+    righe: {
+      lead: { w: 'square', v: 0.16, trem: 3, notes: bars('E5 - G5 E5 - C5', 'D5 - F5 D5 - B4', 'C5 E5 G5 C6 - G5', 'F5 - E5 D5 - .', 'A5 - A5 G5 - F5', 'E5 - G5 E5 - C5', 'D5 E5 F5 D5 - B4', 'C5 - - . . .') },
+      bass: { w: 'triangle', v: 0.34, notes: bars('C3 - . G2 - .', 'G2 - . D3 - .', 'C3 - . G2 - .', 'G2 - . B2 - .', 'F2 - . C3 - .', 'C3 - . G2 - .', 'G2 - . D3 - .', 'C3 - . G2 - .') },
+      acc: { w: 'square', v: 0.045, notes: stabs([ch('E4 G4'), ch('D4 F4'), ch('E4 G4'), ch('D4 F4'), ch('F4 A4'), ch('E4 G4'), ch('D4 F4'), ch('E4 G4')], 6, [1, 2, 4, 5]) },
+      drum: { notes: L('k h h k h h') }
+    }
+  },
+  {
+    id: 'salerno', nome: 'Salerno', lv: 'livello 2', root: 'G2', climb: true,
+    desc: 'Marcia da festa di paese: tamburello, banda e una melodia che sale di un\'ottava a ogni giro.',
+    step: 0.125,
+    righe: {
+      lead: { w: 'square', v: 0.15, notes: bars('G4 - B4 - D5 - - - B4 - D5 - G5 - - -', 'F#5 - E5 - D5 - A4 - D5 - - - . . . .', 'E5 - E5 - G5 - E5 - C5 - E5 - G5 - - -', 'F#5 - A5 - F#5 - D5 - E5 - F#5 - G5 - - -') },
+      bass: { w: 'triangle', v: 0.36, notes: bars('G2 - . . D3 - . . G2 - . . D3 - . .', 'D2 - . . A2 - . . D2 - . . A2 - . .', 'C3 - . . G2 - . . C3 - . . G2 - . .', 'D2 - . . A2 - . . D3 - . . D2 - . .') },
+      acc: { w: 'square', v: 0.04, notes: stabs([ch('B3 D4 G4'), ch('A3 D4 F#4'), ch('C4 E4 G4'), ch('A3 D4 F#4')], 16, [2, 6, 10, 14]) },
+      drum: { notes: L('k . h . s . h . k . h . s . h s') }
+    }
+  },
+  {
+    id: 'amsterdam', nome: 'Amsterdam', lv: 'livello 3', root: 'F2',
+    desc: 'Organetto di strada olandese: valzer in 3/4, fisarmonica un po\' stonata e un campanellino a fine frase.',
+    step: 0.19,
+    righe: {
+      lead: { w: 'square', v: 0.12, det: 9, notes: bars('A4 - C5 - F5 -', 'E5 - D5 - C5 -', 'G4 - Bb4 - E5 -', 'F5 - - - . .', 'D5 - F5 - Bb5 -', 'A5 - G5 - F5 -', 'E5 - G5 - E5 C5', 'F5 - - - . .') },
+      bass: { w: 'triangle', v: 0.36, notes: bars('F2 - . . . .', 'C2 - . . . .', 'C2 - . . . .', 'F2 - . . . .', 'Bb1 - . . . .', 'F2 - . . . .', 'C2 - . . . .', 'F2 - . . . .') },
+      acc: { w: 'square', v: 0.045, det: 12, notes: stabs([ch('A3 C4 F4'), ch('G3 Bb3 E4'), ch('G3 Bb3 E4'), ch('A3 C4 F4'), ch('Bb3 D4 F4'), ch('A3 C4 F4'), ch('G3 Bb3 E4'), ch('A3 C4 F4')], 6, [2, 4]) },
+      bell: { w: 'triangle', v: 0.22, bell: true, notes: bars('. . . . . .', '. . . . . .', '. . . . . .', '. . C6 . . .', '. . . . . .', '. . . . . .', '. . . . . .', '. . F6 . . .') },
+      drum: { notes: L('k . h . h .') }
+    }
+  },
+  {
+    id: 'parigi', nome: 'Parigi', lv: 'livello 4', root: 'A2',
+    desc: 'Valzer musette malinconico in La minore: basso che cammina e melodia che scivola tra le note.',
+    step: 0.17,
+    righe: {
+      lead: { w: 'square', v: 0.14, glide: 0.06, det: 6, notes: bars('E5 - A5 - C6 -', 'B5 - G#5 - E5 -', 'D5 - E5 F5 E5 D5', 'C5 - A4 - - .', 'F5 - A5 - D6 -', 'C6 - B5 A5 E5 -', 'G#5 - B5 - D6 C6', 'A5 - - - . .') },
+      bass: { w: 'triangle', v: 0.34, notes: bars('A2 - C3 - E3 -', 'E2 - G#2 - B2 -', 'E2 - D3 - B2 -', 'A2 - E3 - C3 -', 'D3 - F3 - A3 -', 'A2 - C3 - E3 -', 'E2 - B2 - G#2 -', 'A2 - - - . .') },
+      acc: { w: 'square', v: 0.04, notes: stabs([ch('C4 E4'), ch('B3 D4'), ch('B3 D4'), ch('C4 E4'), ch('D4 F4'), ch('C4 E4'), ch('B3 D4'), ch('C4 E4')], 6, [2, 4]) },
+      drum: { notes: L('h . h . h .'), soft: true }
+    }
+  },
+  {
+    id: 'mare', nome: 'Mare', lv: 'livello 5', root: 'C3', waves: true,
+    desc: 'Il più rilassato: ritmo in levare da spiaggia, onde che vanno e vengono, melodia pentatonica.',
+    step: 0.165,
+    righe: {
+      lead: { w: 'triangle', v: 0.3, notes: bars('E5 - - - G5 - - - A5 - G5 - E5 - - -', 'D5 - - - C5 - - - D5 - E5 - - - . .', 'C5 - - - D5 - - - E5 - G5 - A5 - - -', 'G5 - - - E5 - D5 - C5 - - - - - . .') },
+      bass: { w: 'triangle', v: 0.36, notes: bars('C3 - - - . . . . C3 - G2 - . . . .', 'A2 - - - . . . . A2 - E2 - . . . .', 'F2 - - - . . . . F2 - C3 - . . . .', 'G2 - - - . . . . G2 - D3 - . . . .') },
+      acc: { w: 'square', v: 0.045, stac: true, notes: stabs([ch('E4 G4 C5'), ch('E4 A4 C5'), ch('F4 A4 C5'), ch('D4 G4 B4')], 16, [2, 6, 10, 14]) },
+      drum: { notes: L('. . . . . . . . k . . . . . . .') }
+    }
+  },
+  {
+    id: 'roma', nome: 'Roma', lv: 'livello 6', root: 'D2',
+    desc: 'Epico, da gladiatori: note lunghe e solenni, ottoni, grandi tamburi ogni due battute.',
+    step: 0.19,
+    righe: {
+      lead: { w: 'square', v: 0.14, det: 5, notes: bars('D5 - - - - - - - A5 - - - - - - -', 'Bb5 - - - A5 - - - G5 - - - F5 - - -', 'G5 - - - - - - - E5 - - - C5 - - -', 'A5 - - - - - - - - - - - . . . .') },
+      bass: { w: 'triangle', v: 0.4, notes: bars('D2 - - - - - - - D3 - - - - - - -', 'Bb1 - - - - - - - Bb2 - - - - - - -', 'C2 - - - - - - - C3 - - - - - - -', 'A1 - - - - - - - A2 - - - - - - -') },
+      acc: { w: 'sawtooth', v: 0.035, notes: stabs([ch('D4 F4 A4'), ch('D4 F4 Bb4'), ch('C4 E4 G4'), ch('C#4 E4 A4')], 16, [0, 8], 7) },
+      drum: { notes: bars('t . . . . . . . t . t . . . . .', 't . . . . . . . t . t . . . . .', 't . . . . . . . t . t . . . . .', 't . . . t . . . t . t . t . t .') }
+    }
+  },
+  {
+    id: 'montagna', nome: 'Montagna', lv: 'livello 7', root: 'G2', echo: 0.32,
+    desc: 'Aperto e luminoso: arpeggi con l\'eco tra le valli e una melodia da corno alpino.',
+    step: 0.15,
+    righe: {
+      lead: { w: 'triangle', v: 0.32, notes: bars('D5 - - - G5 - - - B5 - - - A5 - G5 -', 'B5 - - - - - - - E5 - - - . . . .', 'C5 - E5 - G5 - - - E6 - - - D6 - C6 -', 'B5 - - - A5 - - - D5 - - - - - . .') },
+      bass: { w: 'triangle', v: 0.32, notes: bars('G2 - - - - - - - D3 - - - - - - -', 'E2 - - - - - - - B2 - - - - - - -', 'C3 - - - - - - - G2 - - - - - - -', 'D3 - - - - - - - A2 - - - - - - -') },
+      acc: { w: 'square', v: 0.04, notes: arp([ch('G3 B3 D4 G4'), ch('E3 G3 B3 E4'), ch('C4 E4 G4 C5'), ch('D4 F#4 A4 D5')], [0, '-', 1, '-', 2, '-', 3, '-', 2, '-', 1, '-', 2, '-', 3, '-']) },
+      drum: { notes: L('k . . . h . . . k . k . h . . .'), soft: true }
+    }
+  },
+  {
+    id: 'spazio', nome: 'Spazio', lv: 'livello 8', root: 'E2', echo: 0.4,
+    desc: 'Lento e misterioso: arpeggi che girano in tondo e note che sfumano, quasi senza batteria.',
+    step: 0.2,
+    righe: {
+      lead: { w: 'sine', v: 0.32, rel: 0.6, notes: bars('B5 - - - - - - - . . . . G5 - - -', 'E5 - - - - - - - . . . . . . . .', 'A5 - - - - - - - C6 - - - B5 - - -', 'F#5 - - - - - - - - - - - . . . .') },
+      bass: { w: 'triangle', v: 0.3, notes: bars('E2 - - - - - - - - - - - - - - -', 'C2 - - - - - - - - - - - - - - -', 'A1 - - - - - - - - - - - - - - -', 'B1 - - - - - - - - - - - - - - -') },
+      acc: { w: 'square', v: 0.035, notes: arp([ch('E4 G4 B4 E5'), ch('C4 E4 G4 C5'), ch('A3 C4 E4 A4'), ch('B3 D#4 F#4 B4')], [0, 1, 2, 3, 2, 1, 0, 1, 2, 3, 2, 1, 0, 1, 2, 3]) },
+      drum: { notes: L('k . . . . . . . . . . . . . . .'), soft: true }
+    }
+  },
+  {
+    id: 'giappone', nome: 'Giappone', lv: 'livello 9', root: 'E2',
+    desc: 'Scala giapponese: melodia staccata come un koto e colpi secchi di tamburi taiko.',
+    step: 0.15,
+    righe: {
+      lead: { w: 'square', v: 0.14, stac: true, notes: bars('E5 . F5 . A5 . B5 . A5 . F5 . E5 . . .', 'B5 . C6 . B5 . A5 . F5 - - - . . . .', 'A5 . B5 . C6 . E6 . C6 . B5 . A5 . . .', 'F5 . E5 . F5 . A5 . E5 - - - . . . .') },
+      bass: { w: 'triangle', v: 0.34, notes: L('E2 - - - . . . . B2 - - - . . . .') },
+      acc: { w: 'triangle', v: 0.12, stac: true, notes: L('. . E4 . . . A4 . . . B4 . . . A4 .') },
+      drum: { notes: L('t . . . . . t . t . . . s . . .') }
+    }
+  },
+  {
+    id: 'newyork', nome: 'New York', lv: 'livello 10', root: 'D2',
+    desc: 'Veloce e notturno: basso funky, rullante secco, accordi jazz e ogni tanto il clacson di un taxi.',
+    step: 0.125,
+    righe: {
+      lead: { w: 'square', v: 0.13, notes: bars('A5 . . C6 . D6 - - . . A5 . G5 . F5 .', 'G5 - - - . . . . . . B5 . A5 . G5 .', 'A5 . . C6 . D6 - - . . F6 . E6 . D6 .', 'C6 - - . A5 - - - . . . . . . . .') },
+      bass: { w: 'triangle', v: 0.4, stac: true, notes: bars('D2 . D3 . . D2 . C3 . D3 . F2 . G2 A2 .', 'G2 . G3 . . G2 . F3 . G3 . B2 . C3 B2 .', 'D2 . D3 . . D2 . C3 . D3 . F2 . G2 A2 .', 'D2 . D3 . . D2 . C3 . A2 . G2 . F2 E2 .') },
+      acc: { w: 'square', v: 0.04, stac: true, notes: stabs([ch('F4 A4 C5 E5'), ch('F4 B4 D5 E5'), ch('F4 A4 C5 E5'), ch('E4 G4 B4 D5')], 16, [2, 7, 10]) },
+      horn: { w: 'square', v: 0.09, notes: bars('. . . . . . . . . . . . . . . .', '. . . . . . . . . . . . . . . .', '. . . . . . . . . . . . . . . .', '. . . . . . . . . . . . F4 . F4 -').map(t => t === 'F4' ? ['F4', 'A4'] : t) },
+      drum: { notes: L('k . h . s . h k . k h . s . h h') }
+    }
+  },
+  {
+    id: 'bonus', nome: 'Bonus: la giostra', lv: 'tiro a segno', root: 'C3',
+    desc: 'Motivetto da giostra della fiera, con l\'organetto e i piatti: allegro e un po\' frenetico.',
+    step: 0.1,
+    righe: {
+      lead: { w: 'square', v: 0.13, det: 10, notes: bars('G5 - E5 - C5 - E5 - G5 - C6 - - - . . . .', 'B5 - A5 - G5 - F5 - E5 - D5 - - - . . . .', 'F5 - D5 - B4 - D5 - F5 - B5 - - - . . . .', 'C6 - G5 - E5 - G5 - C6 - - - . . . . . .') },
+      bass: { w: 'triangle', v: 0.36, notes: bars('C3 - . . . . G2 - . . . . C3 - . . . .', 'G2 - . . . . D3 - . . . . G2 - . . . .', 'G2 - . . . . D3 - . . . . G2 - . . . .', 'C3 - . . . . G2 - . . . . C3 - . . . .') },
+      acc: { w: 'square', v: 0.04, det: 12, notes: stabs([ch('E4 G4'), ch('D4 G4'), ch('D4 F4'), ch('E4 G4')], 18, [3, 5, 9, 11, 15, 17]) },
+      drum: { notes: L('k . . h . h k . . h . h k . . c . .') }
+    }
+  }
+];
+
+// ---------------------------------------------------------------------------
+//  Motore
+// ---------------------------------------------------------------------------
+let ac = null, master = null, bus, echoSend, noiseBuf;
+const stato = { pericolo: false, combo: false, lento: false };
+function initAudio() {
+  ac = getCtx();
+  if (master) return;
+  master = ac.createGain(); master.gain.value = MUSIC_VOL;
+  const comp = ac.createDynamicsCompressor(); comp.threshold.value = -14; comp.ratio.value = 4;
+  master.connect(comp).connect(ac.destination);
+  bus = ac.createGain(); bus.connect(master);
+  // eco (montagna, spazio)
+  echoSend = ac.createGain(); echoSend.gain.value = 0;
+  const dl = ac.createDelay(1), fb = ac.createGain(), lp = ac.createBiquadFilter();
+  dl.delayTime.value = 0.33; fb.gain.value = 0.38; lp.type = 'lowpass'; lp.frequency.value = 2400;
+  echoSend.connect(dl); dl.connect(lp).connect(fb).connect(dl); lp.connect(master);
+  noiseBuf = ac.createBuffer(1, ac.sampleRate, ac.sampleRate);
+  const d = noiseBuf.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
+}
+function noise(t, dur, type, freq, vol, attack = 0.002) {
+  const s = ac.createBufferSource(); s.buffer = noiseBuf;
+  const f = ac.createBiquadFilter(); f.type = type; f.frequency.value = freq;
+  const g = ac.createGain();
+  g.gain.setValueAtTime(0.0001, t); g.gain.linearRampToValueAtTime(vol, t + attack); g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+  s.connect(f).connect(g).connect(bus); s.start(t); s.stop(t + dur + 0.05);
+}
+function drum(ch, t, soft) {
+  const k = soft ? 0.5 : 1;
+  if (ch === 'k') { const o = ac.createOscillator(), g = ac.createGain(); o.frequency.setValueAtTime(150, t); o.frequency.exponentialRampToValueAtTime(40, t + 0.12);
+    g.gain.setValueAtTime(0.7 * k, t); g.gain.exponentialRampToValueAtTime(0.001, t + 0.18); o.connect(g).connect(bus); o.start(t); o.stop(t + 0.2); }
+  if (ch === 't') { const o = ac.createOscillator(), g = ac.createGain(); o.frequency.setValueAtTime(95, t); o.frequency.exponentialRampToValueAtTime(48, t + 0.3);
+    g.gain.setValueAtTime(0.8 * k, t); g.gain.exponentialRampToValueAtTime(0.001, t + 0.4); o.connect(g).connect(bus); o.start(t); o.stop(t + 0.45);
+    noise(t, 0.08, 'lowpass', 900, 0.25 * k); }
+  if (ch === 's') noise(t, 0.13, 'bandpass', 1900, 0.32 * k);
+  if (ch === 'h') noise(t, 0.04, 'highpass', 7000, 0.13 * k);
+  if (ch === 'c') noise(t, 0.5, 'highpass', 5000, 0.2 * k);
+}
+function voce(r, freqs, t, dur, vol, prevF) {
+  const g = ac.createGain();
+  const att = 0.008, rel = r.rel || (r.bell ? 0.7 : 0.06);
+  const end = r.bell ? t + 0.9 : t + dur;
+  g.gain.setValueAtTime(0.0001, t);
+  g.gain.linearRampToValueAtTime(vol, t + att);
+  if (r.bell) g.gain.exponentialRampToValueAtTime(0.0001, end);
+  else { g.gain.setValueAtTime(vol, Math.max(t + att, end - 0.02)); g.gain.exponentialRampToValueAtTime(0.0001, end + rel); }
+  g.connect(bus); if (r.echoOn) g.connect(echoSend);
+  for (const f of freqs) {
+    const oscs = r.det ? [-r.det, r.det] : [0];
+    for (const dt of oscs) {
+      const o = ac.createOscillator(); o.type = r.w;
+      if (r.glide && prevF) { o.frequency.setValueAtTime(prevF, t); o.frequency.exponentialRampToValueAtTime(f, t + r.glide); }
+      else o.frequency.setValueAtTime(f, t);
+      o.detune.value = dt;
+      const og = ac.createGain(); og.gain.value = 1 / oscs.length / Math.sqrt(freqs.length);
+      o.connect(og).connect(g); o.start(t); o.stop(end + rel + 0.05);
+    }
+  }
+}
+// nota ribattuta velocissima, come un mandolino
+function tremolo(r, freqs, t, dur, vol, step) {
+  const n = Math.max(1, Math.round(dur / (step / r.trem)));
+  for (let i = 0; i < n; i++) voce({ ...r, trem: 0 }, freqs, t + i * dur / n, dur / n * 0.8, vol * (i === 0 ? 1 : 0.75));
+}
+
+let brano = null, passo = 0, prossimo = 0, timer = null, prevLead = null;
+function play(b) {
+  initAudio(); stop(false);
+  brano = b; passo = 0; prossimo = ac.currentTime + 0.08; prevLead = null;
+  echoSend.gain.value = b.echo || 0;
+  Object.values(b.righe).forEach(r => r.echoOn = !!b.echo);
+  timer = setInterval(scheduler, 25);
+}
+function stop(cut = true) {
+  if (timer) clearInterval(timer); timer = null; brano = null;
+  if (cut && master) { const t = ac.currentTime; master.gain.cancelScheduledValues(t); master.gain.setValueAtTime(0, t); master.gain.setValueAtTime(MUSIC_VOL, t + 0.25); }   // taglia le code
+}
+const dur1 = () => brano.step / (stato.pericolo ? 1.15 : 1) / (stato.lento ? 0.75 : 1);
+const shift = () => stato.lento ? -3 : 0;
+function suona(nome, r, i, t, st) {
+  const line = r.notes, tok = line[i % line.length];
+  if (nome === 'drum') { if (tok !== '.') for (const c of tok) drum(c, t, r.soft); return; }
+  if (tok === '.' || tok === '-') return;
+  let len = 1; while (len < line.length && line[(i + len) % line.length] === '-') len++;
+  let oct = 0;
+  if (nome === 'lead' && brano.climb && Math.floor(i / line.length) % 2 === 1) oct = 12;
+  const ms = (Array.isArray(tok) ? tok : [tok]).map(n => midi(n) + oct + shift());
+  const fs = ms.map(hz);
+  const dur = len * st * (r.stac ? 0.45 : 0.92);
+  const v = r.v * (nome === 'lead' && stato.pericolo ? 1.1 : 1);
+  if (r.trem) tremolo(r, fs, t, dur, v, st); else voce(r, fs, t, dur, v, nome === 'lead' ? prevLead : null);
+  if (nome === 'lead') {
+    prevLead = fs[0];
+    if (stato.combo) voce({ w: 'square', det: 0 }, fs.map(f => f * 2), t, dur, v * 0.35);   // seconda voce un'ottava sopra
+  }
+}
+function scheduler() {
+  if (!brano) return;
+  while (prossimo < ac.currentTime + 0.12) {
+    const st = dur1(), t = prossimo;
+    for (const [nome, r] of Object.entries(brano.righe)) suona(nome, r, passo, t, st);
+    if (stato.pericolo && passo % 2 === 0) voce({ w: 'square' }, [hz(midi(brano.root) + shift())], t, st * 0.5, 0.07);   // basso d'allarme
+    if (stato.combo && passo % 2 === 1) drum('h', t, true);                                                                  // batteria più piena
+    if (brano.waves && passo % 32 === 0) noise(t, st * 26, 'lowpass', 700, 0.12, st * 12);                                 // l'onda che arriva
+    passo++; prossimo += st;
+  }
+}
+
+
+  return {
+    play: id => { const b = BRANI.find(x => x.id === id); if (b) try { play(b); } catch (e) {} },
+    stop: () => { try { stop(); } catch (e) {} },
+    set: (p, c, l) => { stato.pericolo = p; stato.combo = c; stato.lento = l; },
+  };
+})(ac);
+const SCENE_MUSIC = { 'PORTICCIOLO': 'porticciolo', 'SALERNO': 'salerno', 'AMSTERDAM': 'amsterdam', 'PARIGI': 'parigi', 'MARE': 'mare',
+  'ROMA': 'roma', 'MONTAGNA': 'montagna', 'SPAZIO': 'spazio', 'GIAPPONE': 'giappone', 'NEW YORK': 'newyork' };
+let musicNow = null;
+// quale brano deve suonare adesso (null = silenzio): si chiama a ogni fotogramma
+function musicTick() {
+  let want = null;
+  if (musicOn && !document.hidden) {
+    if (state === 'intro') want = 'spazio';
+    else if (state === 'bonusIntro' || (state === 'play' && mode === 'bonus')) want = 'bonus';
+    else if (state === 'play') want = SCENE_MUSIC[sceneName()] || null;
+  }
+  if (want !== musicNow) { musicNow = want; if (want) MUSIC.play(want); else MUSIC.stop(); }
+  if (want) MUSIC.set(mode === 'normal' && groundFill() > 0.7, mode === 'normal' && comboMult() >= 2, slowT > 0);
+}
+function toggleMusic() { musicOn = !musicOn; try { localStorage.setItem(MUSIC_KEY, musicOn ? 'si' : 'no'); } catch (e) {} sfx.key(); }
+let musRect = null;
+const onMus = (x, y) => musRect && x >= musRect.x && x <= musRect.x + musRect.w && y >= musRect.y && y <= musRect.y + musRect.h;
+// pulsante MUSICA SI/NO (menu e pausa, sul telefono)
+function drawMusicBtn(cy, s) {
+  const label = `MUSICA: ${musicOn ? 'SI' : 'NO'}`, bh = s * 2.2, bw = textW(label, s * 0.8) + s * 2.4;
+  musRect = { x: W / 2 - bw / 2, y: cy - bh / 2, w: bw, h: bh };
+  ctx.fillStyle = 'rgba(0,0,0,0.55)'; roundRect(musRect.x, musRect.y, bw, bh, 10); ctx.fill();
+  ctx.strokeStyle = musicOn ? '#7CF5C4' : '#888'; ctx.lineWidth = 2; ctx.stroke();
+  text(label, W / 2, cy + 1, s * 0.8, musicOn ? '#7CF5C4' : '#aaa');
+}
+
 // ---------- Classifica ----------
 function loadHS() { try { return JSON.parse(localStorage.getItem(HS_KEY)) || []; } catch (e) { return []; } }
 function saveHS(list) { try { localStorage.setItem(HS_KEY, JSON.stringify(list)); } catch (e) {} }
@@ -1105,6 +1397,7 @@ canvas.addEventListener('pointerdown', e => {
   ac();
   const p = pt(e);
   if (state === 'pause') {
+    if (TOUCH && onMus(p.x, p.y)) { toggleMusic(); ignoreUp = true; return; }
     // ripresa: riparte subito e lo stesso dito può già guidare il razzo
     resumePlay(); ignoreUp = true;
     return;
@@ -1144,7 +1437,7 @@ canvas.addEventListener('pointerup', e => {
   if (state === 'photo') return;
   if (ignoreUp) { ignoreUp = false; return; }
   if (state === 'play') { if (mode === 'bonus' && e.pointerType === 'mouse') fire(); return; }   // bonus col mouse: clic = un colpo
-  if (state === 'title') { const r1 = canvas.getBoundingClientRect(), di = diffAt(e.clientX - r1.left, e.clientY - r1.top); if (di >= 0) { setDiff(di); return; } }
+  if (state === 'title') { const r1 = canvas.getBoundingClientRect(), di = diffAt(e.clientX - r1.left, e.clientY - r1.top); if (di >= 0) { setDiff(di); return; } if (TOUCH && onMus(e.clientX - r1.left, e.clientY - r1.top)) { toggleMusic(); return; } }
   if (state === 'intro') { if (introA > 0.3) endIntro(); return; }
   if (state === 'pause') resumePlay();
   else if (state === 'bonusIntro') goBonus();
@@ -1172,6 +1465,7 @@ function handleKey(k) {
   if (state === 'photo') return;
   if (state === 'title' && k >= '1' && k <= '3') { setDiff(+k - 1); return; }
   if ((state === 'title' || state === 'pause') && (k === 'v' || k === 'V')) { cycleKeySpeed(); return; }
+  if ((k === 'm' || k === 'M') && state !== 'initials') { toggleMusic(); return; }
   if (state === 'title' || state === 'board') {
     if (k === 'Enter' || k === ' ') newGame();
     else if (k === 'r' || k === 'R') { if (state === 'board' && resumeLevel()) newGame(resumeLevel()); }
@@ -2223,7 +2517,8 @@ function drawOverlay(time) {
     drawDiffButtons(iy + s * 4.6, s);
     if (blinkOn()) text(START, W / 2, iy + s * 8.4, s * 1.1, '#ff8fd8');
     if (!TOUCH) text('C = CLASSIFICA   1 2 3 = DIFFICOLTA', W / 2, iy + s * 10.4, s * 0.7, '#ccc');
-    if (!TOUCH) text(`V = VELOCITA TASTIERA: ${keySpeed().name}`, W / 2, iy + s * 12, s * 0.7, '#7fd3ff');
+    if (!TOUCH) text(`V = VELOCITA TASTIERA: ${keySpeed().name}   M = MUSICA: ${musicOn ? 'SI' : 'NO'}`, W / 2, iy + s * 12, s * 0.7, '#7fd3ff');
+    if (TOUCH) drawMusicBtn(Math.min(iy + s * 11, H - s * 1.6), s); else musRect = null;
   }
   if (state === 'bonusIntro') {
     ctx.fillStyle = `rgba(0,0,0,${Math.min(0.65, introT * 1.5).toFixed(2)})`; ctx.fillRect(0, 0, W, H);
@@ -2257,7 +2552,8 @@ function drawOverlay(time) {
     ctx.fillStyle = 'rgba(0,0,0,0.6)'; ctx.fillRect(0, 0, W, H);
     text('PAUSA', W / 2, H * 0.42, s * 3, '#ffe066');
     if (blinkOn()) text(TOUCH ? 'TOCCA PER CONTINUARE' : 'SPAZIO O CLIC PER CONTINUARE', W / 2, H * 0.42 + s * 4, s, '#fff');
-    if (!TOUCH) text(`V = VELOCITA TASTIERA: ${keySpeed().name}`, W / 2, H * 0.42 + s * 6.5, s * 0.8, '#7fd3ff');
+    if (!TOUCH) text(`V = VELOCITA TASTIERA: ${keySpeed().name}   M = MUSICA: ${musicOn ? 'SI' : 'NO'}`, W / 2, H * 0.42 + s * 6.5, s * 0.8, '#7fd3ff');
+    if (TOUCH) drawMusicBtn(H * 0.42 + s * 8, s);
   }
   if (state === 'over') {
     ctx.fillStyle = `rgba(0,0,0,${Math.min(0.7, overTimer)})`; ctx.fillRect(0, 0, W, H);
@@ -2532,6 +2828,7 @@ function loop(now) {
   const dt = Math.min(0.05, (now - last) / 1000);
   last = now;
   update(dt);
+  musicTick();
   draw(now / 1000);
   requestAnimationFrame(loop);
 }

@@ -31,6 +31,12 @@ Gioca qui: https://enzocaravano-gk.github.io/nuclio-blaster/
   - a ogni bonus la fila scorre un po' più veloce e cambia verso;
   - una sfera sbagliata costa tempo e punti.
 
+## Musica
+- Ogni ambientazione ha il suo motivetto a 8 bit, generato dal browser senza file audio. Ci sono la tarantella del porticciolo, la marcia di Salerno, l'organetto di Amsterdam, il valzer musette di Parigi, il mare in levare, Roma epica, il corno della montagna, lo spazio misterioso, il Giappone col koto e il funky di New York.
+- Il brano dello spazio suona anche nell'intro, quando Nuclio sale sul razzo. Il bonus ha la sua musica da giostra.
+- La musica reagisce alla partita. Accelera con un basso d'allarme quando la fila a terra è quasi piena, aggiunge una voce durante le combo e rallenta con la clessidra.
+- Si accende e si spegne col pulsante MUSICA nel menu e in pausa, o col tasto M al computer. La scelta resta salvata.
+
 ## Potenziamenti (dal 2° livello)
 - **Arco di plasma**: tre ondate ad arco, larghe, che partono dal razzo e fanno esplodere tutte le sfere che toccano. Il teschio no.
 - **Colpo triplo**: tre colpi a ventaglio per 10 secondi.
