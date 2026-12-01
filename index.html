@@ -307,6 +307,17 @@ const r = (a, b) => a + Math.random() * (b - a);
 const vibrate = ms => { try { navigator.vibrate && navigator.vibrate(ms); } catch (e) {} };
 
 const R = (a, b) => a + Math.random() * (b - a);
+// clacson del furgoncino: due note un po' stonate insieme, volume costante e taglio netto
+function horn(when, dur) {
+  try {
+    const a = ac(), t = a.currentTime + when, g = a.createGain(), f = a.createBiquadFilter();
+    f.type = 'lowpass'; f.frequency.value = 2200;
+    g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(0.11, t + 0.015);
+    g.gain.setValueAtTime(0.11, t + dur - 0.03); g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+    f.connect(g); g.connect(a.destination);
+    [415, 523].forEach(fr => { const o = a.createOscillator(); o.type = 'sawtooth'; o.frequency.setValueAtTime(fr, t); o.connect(f); o.start(t); o.stop(t + dur + 0.02); });
+  } catch (e) {}
+}
 const sfx = {
   cannon: () => { noise(0.18, 180, 0.8, 0.5, 0, 'lowpass'); tone(90, 0.15, 'triangle', 0.1, 0, -40); },
   pop: s => { tone(300 + s * 220, 0.12, 'sine', 0.14, 0, 500 + s * 300); noise(0.06, 1800 + s * 900, 1.2, 0.35); },
@@ -321,13 +332,26 @@ const sfx = {
   powerIn: () => [784, 988, 1175].forEach((f, i) => tone(f, 0.12, 'triangle', 0.06, i * 0.08)),
   sword: () => { noise(0.35, 2500, 0.8, 0.5, 0, 'highpass'); tone(1400, 0.3, 'sawtooth', 0.04, 0, 900); },
   slash: () => { noise(0.08, 4000, 1.5, 0.3, 0, 'highpass'); tone(R(1300, 1700), 0.06, 'square', 0.03, 0, -400); },
-  boom: () => { noise(0.9, 120, 0.7, 0.9, 0, 'lowpass'); tone(55, 0.7, 'sine', 0.25, 0, -30); vibrate([60, 40, 120]); },
+  // esplosione: i bassi per le cuffie, ma anche frequenze medie, così si sente bene dall'altoparlante del telefono
+  boom: () => { noise(0.9, 120, 0.7, 0.9, 0, 'lowpass'); tone(55, 0.7, 'sine', 0.25, 0, -30); noise(0.6, 750, 0.7, 0.5); tone(160, 0.5, 'sawtooth', 0.1, 0, -100); vibrate([60, 40, 120]); },
+  // boss colpito: un "tonk" metallico secco
+  bossHit: () => { noise(0.06, 1500, 1.4, 0.35); tone(R(280, 340), 0.09, 'square', 0.08, 0, -140); },
+  // boss distrutto: grande esplosione con scoppi a catena
+  bossBoom: () => {
+    noise(1.6, 120, 0.7, 1, 0, 'lowpass'); noise(1.3, 700, 0.6, 0.6); noise(0.7, 2400, 0.8, 0.3);
+    tone(240, 1.3, 'sawtooth', 0.12, 0, -200); tone(120, 1.4, 'square', 0.08, 0, -80);
+    [0.25, 0.5, 0.8, 1.1].forEach((w, i) => { noise(0.35, 900 + i * 300, 0.8, 0.45, w); tone(200 - i * 25, 0.25, 'sawtooth', 0.07, w, -120); });
+    vibrate([120, 60, 200, 60, 300]);
+  },
+  // partenza e atterraggio del razzo nel viaggio tra i livelli
+  launch: () => { noise(1.6, 500, 0.6, 0.5, 0); noise(1.2, 120, 0.7, 0.7, 0, 'lowpass'); tone(110, 1.5, 'sawtooth', 0.07, 0, 500); vibrate([40, 30, 80]); },
+  touchdown: () => { noise(0.5, 600, 0.6, 0.45); noise(0.5, 120, 0.7, 0.6, 0, 'lowpass'); tone(180, 0.25, 'triangle', 0.08, 0, -90); },
   broom: () => { noise(0.4, 1500, 0.6, 0.4); [523, 784, 1046].forEach((f, i) => tone(f, 0.1, 'triangle', 0.06, 0.1 + i * 0.07)); },
   slow: () => [880, 740, 587, 440, 330].forEach((f, i) => tone(f, 0.22, 'sine', 0.07, i * 0.09, -60)),
   skullIn: () => { tone(110, 0.4, 'sawtooth', 0.05, 0, -20); tone(104, 0.4, 'sawtooth', 0.05, 0.05, -20); },
   skull: () => { [330, 262, 196, 131, 98].forEach((f, i) => tone(f, 0.25, 'sawtooth', 0.07, i * 0.08)); noise(0.6, 150, 0.7, 0.6, 0, 'lowpass'); vibrate([100, 50, 200]); },
   surge: () => [392, 523, 659, 784, 1046].forEach((f, i) => tone(f, 0.08, 'triangle', 0.05, i * 0.05)),
-  van: () => { tone(392, 0.12, 'square', 0.05); tone(392, 0.12, 'square', 0.05, 0.18); noise(0.3, 400, 0.7, 0.4, 0.05, 'lowpass'); },
+  van: () => { horn(0, 0.2); horn(0.3, 0.32); },
   pack: () => { noise(0.08, 600, 1, 0.4, 0, 'lowpass'); tone(R(600, 800), 0.08, 'triangle', 0.06, 0.02, 200); },
   shot: () => { tone(R(1150, 1300), 0.06, 'square', 0.022, 0, -750); noise(0.03, 4000, 2, 0.08); },
   plasma: () => { noise(0.5, 2200, 0.7, 0.45, 0, 'highpass'); tone(300, 0.45, 'sawtooth', 0.05, 0, 900); tone(600, 0.35, 'triangle', 0.05, 0.05, 1200); },
@@ -716,7 +740,7 @@ let musicNow = null;
 function musicTick() {
   let want = null;
   if (musicOn && !document.hidden) {
-    if (state === 'intro') want = 'spazio';
+    if (state === 'intro' || state === 'travel') want = 'spazio';
     else if (state === 'bonusIntro' || (state === 'play' && mode === 'bonus')) want = 'bonus';
     else if (state === 'play' && boss) want = 'boss';
     else if (state === 'play') want = SCENE_MUSIC[sceneName()] || null;
@@ -728,12 +752,21 @@ function toggleMusic() { musicOn = !musicOn; try { localStorage.setItem(MUSIC_KE
 let musRect = null;
 const onMus = (x, y) => musRect && x >= musRect.x && x <= musRect.x + musRect.w && y >= musRect.y && y <= musRect.y + musRect.h;
 // pulsante MUSICA SI/NO (menu e pausa, sul telefono)
+let swapRect = null;
+const onSwap = (x, y) => swapRect && x >= swapRect.x && x <= swapRect.x + swapRect.w && y >= swapRect.y && y <= swapRect.y + swapRect.h;
 function drawMusicBtn(cy, s) {
-  const label = `MUSICA: ${musicOn ? 'SI' : 'NO'}`, bh = s * 2.2, bw = textW(label, s * 0.8) + s * 2.4;
-  musRect = { x: W / 2 - bw / 2, y: cy - bh / 2, w: bw, h: bh };
-  ctx.fillStyle = 'rgba(0,0,0,0.55)'; roundRect(musRect.x, musRect.y, bw, bh, 10); ctx.fill();
-  ctx.strokeStyle = musicOn ? '#7CF5C4' : '#888'; ctx.lineWidth = 2; ctx.stroke();
-  text(label, W / 2, cy + 1, s * 0.8, musicOn ? '#7CF5C4' : '#aaa');
+  const l1 = `MUSICA: ${musicOn ? 'SI' : 'NO'}`, l2 = swapCtrl ? 'FUOCO A SINISTRA' : 'FUOCO A DESTRA';
+  let fs = s * 0.8, gap = s;
+  const bw = l => textW(l, fs) + s * 2.4, bh = s * 2.2;
+  while (bw(l1) + bw(l2) + gap > W - 16 && fs > 7) fs *= 0.92;
+  const w1 = bw(l1), w2 = bw(l2), x0 = W / 2 - (w1 + w2 + gap) / 2;
+  musRect = { x: x0, y: cy - bh / 2, w: w1, h: bh };
+  swapRect = { x: x0 + w1 + gap, y: cy - bh / 2, w: w2, h: bh };
+  [[musRect, l1, musicOn ? '#7CF5C4' : '#aaa', musicOn ? '#7CF5C4' : '#888'], [swapRect, l2, '#ffd23f', '#ffd23f']].forEach(([r, l, c, b]) => {
+    ctx.fillStyle = 'rgba(0,0,0,0.55)'; roundRect(r.x, r.y, r.w, r.h, 10); ctx.fill();
+    ctx.strokeStyle = b; ctx.lineWidth = 2; ctx.stroke();
+    text(l, r.x + r.w / 2, cy + 1, fs, c);
+  });
 }
 
 // ---------- Classifica ----------
@@ -1170,6 +1203,7 @@ function bonusTime() { return [35, 30, 25][diffIdx] || 35; }
 function beltSpeed() { return (0.55 + 0.12 * Math.min(4, bonusCount - 1)) * ([0.85, 1, 1.15][diffIdx] || 1); }
 
 function newGame(startLv) {
+  travel = null;
   balls = []; landed = []; particles = []; floaters = [];
   score = 0; displayScore = 0; level = 1; sub = 1; cleared = 0; poppedCount = 0; shake = 0;
   spawnTimer = 0.4; mode = 'normal'; bonusCount = 0; bonus = null; boss = null; cannonFlash = {};
@@ -1319,10 +1353,10 @@ function pop(b, noSplit = false) {
     floaters.push({ x: p.x, y: p.y - 30, text: '+1 POSTO', t: 1.2, color: '#7CF5C4' });
     sfx.free();
   }
+  if (b.van) sfx.van();
   if (b.van && !noSplit) {
     // furgoncino: scarica i pacchi, che cadono piano un po' sparpagliati
     const n = vanPacks(), scale = Math.min(W, H) / 700;
-    sfx.van();
     for (let i = 0; i < n; i++) {
       const k = n === 1 ? 0 : i / (n - 1) - 0.5;
       balls.push({ kind: 'pack', r: miniR() * 1.3, x: clamp(b.x + k * b.r * 2.4, 20, W - 20), y: b.y - R(0, b.r * 0.6),
@@ -1441,10 +1475,106 @@ function endBonus() {
 }
 // si passa al livello dopo (dopo il bonus, il boss o direttamente)
 function nextLevel(msg) {
+  // prima il viaggio: il razzo decolla, attraversa lo spazio e atterra nella nuova citta
+  for (const b of balls) burst(b.x, b.y, b.color, 8, 160);
+  balls = []; queued = []; bullets = []; arcs = [];
+  travel = { t: 0, msg, from: sceneNameFor(level), to: sceneNameFor(level + 1), x0: ship.x, switched: false, landed: false };
+  state = 'travel'; ctrlPtr = {}; keyL = keyR = false; ship.tx = null; banner = null;
+  sfx.launch();
+}
+function levelUp(msg) {
   level++; sub = 1; cleared = 0; spawnTimer = 1.5; waveT = 0;
   if (NOVITA[level]) msg += ' · ' + NOVITA[level];
-  banner = { text: `LIVELLO ${level}-1 - ${sceneNameFor(level)}`, sub: msg, t: 3 };
-  sfx.level();
+  return { text: `LIVELLO ${level}-1 - ${sceneNameFor(level)}`, sub: msg, t: 3 };
+}
+// =====================================================================
+//  VIAGGIO tra un livello e l'altro (circa 5 secondi, si salta toccando lo schermo)
+//  0-1,6 s decollo · 1,2-3,7 s nello spazio verso la nuova citta · 3,7-5,2 s discesa e atterraggio
+// =====================================================================
+const TRAV_LEN = 5.6;
+let travel = null;
+function updateTravel(dt) {
+  const tr = travel; tr.t += dt;
+  const t = tr.t;
+  if (t < 1.4) {
+    shake = Math.max(shake, t < 0.5 ? 2 : 4);
+    const p = shipW() / 13, y = shipBottom() - travY();
+    if (y > groundY() - 60) for (let i = 0; i < 2; i++) particles.push({ x: tr.x0 + R(-16, 16), y: groundY() - R(2, 8), vx: R(-200, 200), vy: R(-80, -10), life: R(0.4, 0.9), max: 0.9, color: Math.random() < 0.5 ? '#dddddd' : '#ffb347', size: R(4, 9) });
+  }
+  if (!tr.switched && t >= 2.4) { tr.switched = true; tr.banner = levelUp(tr.msg); }
+  if (!tr.landed && t >= 5.05) {
+    tr.landed = true; sfx.touchdown(); shake = Math.max(shake, 8);
+    for (let i = 0; i < 16; i++) particles.push({ x: W / 2 + R(-20, 20), y: groundY() - R(2, 6), vx: R(-260, 260), vy: R(-120, -20), life: R(0.4, 0.8), max: 0.8, color: '#dddddd', size: R(4, 8) });
+  }
+  if (t >= TRAV_LEN) endTravel();
+}
+function endTravel() {
+  if (state !== 'travel') return;
+  const tr = travel;
+  if (!tr.switched) tr.banner = levelUp(tr.msg);
+  ship.x = W / 2; ship.tx = null; travel = null;
+  state = 'play'; banner = tr.banner; sfx.level();
+}
+// quanto e' salito il razzo (in pixel, verso l'alto) nelle fasi di decollo e discesa
+function travY() {
+  const t = travel.t, gy = shipBottom();
+  if (t < 0.4) return 0;
+  if (t < 1.7) { const u = (t - 0.4) / 1.3; return u * u * (gy + shipH() * 2); }
+  if (t < 3.7) return gy + shipH() * 2;
+  const u = Math.min(1, (t - 3.7) / 1.35); return (1 - (1 - (1 - u) * (1 - u))) * (gy + shipH() * 2);
+}
+function drawRocketFlying(x, bottom, p, time, power) {
+  const fl = p * (2 + power * (3 + Math.abs(Math.sin(time * 30)) * 2));
+  ctx.fillStyle = '#ff7b00'; ctx.fillRect(x - p * 1.5, bottom, p * 3, fl);
+  ctx.fillStyle = '#ffe066'; ctx.fillRect(x - p * 0.5, bottom, p, fl * 0.7);
+  drawShipSprite(x, bottom, p);
+}
+function drawTravel(time) {
+  const tr = travel, t = tr.t, p = shipW() / 13, s = uiS();
+  // lo spazio copre la scena mentre si cambia citta
+  const sp = t < 1.2 ? 0 : t < 1.8 ? (t - 1.2) / 0.6 : t < 3.7 ? 1 : t < 4.3 ? 1 - (t - 3.7) / 0.6 : 0;
+  const x = t < 1.7 ? tr.x0 : t < 3.7 ? lerp(tr.x0, W / 2, ease((t - 1.7) / 1.2)) : W / 2;
+  if (sp > 0) {
+    ctx.globalAlpha = sp;
+    const g = ctx.createLinearGradient(0, 0, 0, H);
+    g.addColorStop(0, '#03021a'); g.addColorStop(0.6, '#140c3a'); g.addColorStop(1, '#2a1250');
+    ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
+    // stelle che scorrono verso il basso: il razzo vola veloce
+    const speed = t < 3.7 ? 1 : 0.4;
+    for (let i = 0; i < 90; i++) {
+      const hx = (Math.sin(i * 12.9898) * 43758.5453) % 1, hy = (Math.sin(i * 78.233) * 12345.678) % 1;
+      const z = 0.3 + (i % 5) * 0.18, len = 4 + z * 26 * speed;
+      const yy = ((Math.abs(hy) * H + time * 420 * z * speed) % (H + 40)) - 20;
+      ctx.fillStyle = `rgba(${200 + (i % 3) * 25},${210 + (i % 2) * 30},255,${0.35 + z * 0.4})`;
+      ctx.fillRect(Math.abs(hx) * W, yy, Math.max(1, z * 2.2), len);
+    }
+    // un pianeta lontano che scorre di lato
+    const px = W * 0.82, py = ((t - 1.2) * 40) % (H + 200) - 100 + H * 0.15, pr = Math.min(W, H) * 0.09;
+    const pg = ctx.createRadialGradient(px - pr * 0.35, py - pr * 0.35, pr * 0.1, px, py, pr);
+    pg.addColorStop(0, '#ffcf8a'); pg.addColorStop(1, '#b0476a');
+    ctx.fillStyle = pg; ctx.beginPath(); ctx.arc(px, py, pr, 0, 6.29); ctx.fill();
+    ctx.strokeStyle = 'rgba(255,220,170,0.6)'; ctx.lineWidth = 2; ctx.beginPath(); ctx.ellipse(px, py, pr * 1.6, pr * 0.35, -0.3, 0, 6.29); ctx.stroke();
+    ctx.globalAlpha = 1;
+  }
+  // il razzo
+  let bottom, power;
+  if (t < 3.7 && t >= 1.7) { bottom = H * 0.55 + Math.sin(time * 3) * 6; power = 1; }
+  else if (t < 1.7) { bottom = shipBottom() - travY(); power = t < 0.4 ? 0.3 : 1; }
+  else { bottom = shipBottom() - travY(); power = t < 5.05 ? 0.7 : 0.2; }
+  if (t >= 1.7 && t < 3.7) {
+    // nello spazio entra dal basso e poi resta in mezzo
+    const u = ease((t - 1.7) / 0.6); bottom = lerp(H + shipH() * 1.5, bottom, u);
+  }
+  drawRocketFlying(x, bottom, p, time, power);
+  // scritte del viaggio
+  if (sp > 0.05) {
+    ctx.globalAlpha = Math.min(1, sp * 1.4);
+    text('IN VIAGGIO VERSO', W / 2, H * 0.24, s * 1.1, '#7CF5C4');
+    text(tr.to, W / 2, H * 0.24 + s * 3, s * 2.4, '#ffe066');
+    text(`${tr.from}  >  ${tr.to}`, W / 2, H * 0.24 + s * 6, s * 0.75, '#ffffff');
+    ctx.globalAlpha = 1;
+  }
+  if (t > 0.6 && blinkOn()) { ctx.globalAlpha = 0.6; text(TOUCH ? 'TOCCA PER SALTARE' : 'INVIO PER SALTARE', W / 2, H - (BTN() ? ctrlH() + 16 : 24), s * 0.6, '#ffffff'); ctx.globalAlpha = 1; }
 }
 
 // =====================================================================
@@ -1456,7 +1586,7 @@ function nextLevel(msg) {
 //  Colpi: 1 di danno; ogni ondata dell'arco di plasma 6; la bomba l'8% dell'energia.
 // =====================================================================
 const BOSS_TIPO = { name: 'LA SFERA MADRE', body: ['#ff9be6', '#b23aa8', '#4a1050'], angry: '#ff3b3b' };
-let boss = null;
+let boss = null, bossSndAt = 0;
 const bossNum = () => Math.max(1, Math.floor(level / 2));
 const bossR = () => clamp(Math.min(W, groundY() - HUD_H) * 0.16, 46, 110);
 const bossY = () => HUD_H + bossR() + 26;
@@ -1477,8 +1607,8 @@ function bossDamage(n) {
   if (!boss.rage && boss.hp <= boss.max / 2) {
     boss.rage = 1; banner = { text: 'SI ARRABBIA!', sub: 'ORA SGANCIA PIU SFERE', t: 1.6 };
     sfx.skull(); shake = Math.max(shake, 14);
-  } else if (Math.random() < 0.5) tone(R(180, 240), 0.06, 'square', 0.04, 0, -60);
-  if (boss.hp === 0) { boss.dead = 1.6; sfx.boom(); shake = Math.max(shake, 26); flashT = 0.35; }
+  } else if (performance.now() - bossSndAt > 70) { bossSndAt = performance.now(); sfx.bossHit(); }
+  if (boss.hp === 0) { boss.dead = 1.6; sfx.bossBoom(); shake = Math.max(shake, 26); flashT = 0.35; }
 }
 // la sfera madre sgancia una sfera dalla sua pancia
 function bossDrop(dx, size, fast = 1) {
@@ -1493,10 +1623,10 @@ function updateBoss(dt) {
   if (boss.dead > 0) {
     boss.dead -= dt;
     if (Math.random() < 0.5) burst(boss.x + R(-r, r), boss.y + R(-r, r), ['#ff9be6', '#ffe066', '#ffffff', '#b23aa8'][Math.floor(R(0, 4))], 10, 320);
-    if (Math.random() < 0.15) noise(0.3, 160, 0.7, 0.5, 0, 'lowpass');
+    if (Math.random() < 0.12) { noise(0.3, R(500, 1500), 0.8, 0.4); noise(0.3, 160, 0.7, 0.5, 0, 'lowpass'); }
     if (boss.dead <= 0) {
       const pts = withDiff(300 + 100 * bossNum());
-      burst(boss.x, boss.y, '#ffffff', 60, 500);
+      burst(boss.x, boss.y, '#ffffff', 60, 500); sfx.boom(); flashT = 0.35;
       balls.forEach(b => burst(b.x, b.y, b.color, 8, 160)); balls = [];
       score += pts; scorePop = 1; boss = null; surgeNext = 20;
       nextLevel(`BOSS SCONFITTO! +${pts}`);
@@ -1596,6 +1726,7 @@ canvas.addEventListener('pointerdown', e => {
   const p = pt(e);
   if (state === 'pause') {
     if (TOUCH && onMus(p.x, p.y)) { toggleMusic(); ignoreUp = true; return; }
+    if (TOUCH && onSwap(p.x, p.y)) { toggleSwap(); ignoreUp = true; return; }
     // ripresa: riparte subito e lo stesso dito può già guidare il razzo
     resumePlay(); ignoreUp = true;
     return;
@@ -1614,10 +1745,19 @@ canvas.addEventListener('pointerdown', e => {
 // pulsanti: quale dito tiene premuto cosa ('L', 'R', 'F')
 let ctrlPtr = {};
 const btnHeld = z => Object.values(ctrlPtr).includes(z);
-function ctrlZone(x) { return x < W * 0.22 ? 'L' : x < W * 0.46 ? 'R' : x > W * 0.56 ? 'F' : null; }
+// comandi invertiti (scelta salvata): FUOCO a sinistra, frecce a destra
+const SWAP_KEY = HS_KEY + '_comandi_invertiti';
+let swapCtrl = (() => { try { return localStorage.getItem(SWAP_KEY) === 'si'; } catch (e) { return false; } })();
+function toggleSwap() { swapCtrl = !swapCtrl; try { localStorage.setItem(SWAP_KEY, swapCtrl ? 'si' : 'no'); } catch (e) {} sfx.key(); }
+function ctrlZone(x) {
+  if (swapCtrl) return x > W * 0.78 ? 'R' : x > W * 0.54 ? 'L' : x < W * 0.44 ? 'F' : null;
+  return x < W * 0.22 ? 'L' : x < W * 0.46 ? 'R' : x > W * 0.56 ? 'F' : null;
+}
 function ctrlRects() {
   const h = ctrlH(), top = H - h, bs = h * 0.74, cy = top + h / 2;
-  return { top, L: { x: W * 0.11, y: cy, s: bs }, R: { x: W * 0.34, y: cy, s: bs }, F: { x: W - Math.max(W * 0.13, bs * 0.7), y: cy, r: bs * 0.56 } };
+  const fx = Math.max(W * 0.13, bs * 0.7);
+  if (swapCtrl) return { top, L: { x: W * 0.66, y: cy, s: bs }, R: { x: W * 0.89, y: cy, s: bs }, F: { x: fx, y: cy, r: bs * 0.56 } };
+  return { top, L: { x: W * 0.11, y: cy, s: bs }, R: { x: W * 0.34, y: cy, s: bs }, F: { x: W - fx, y: cy, r: bs * 0.56 } };
 }
 // alla ripresa si azzera tutto ciò che riguarda i comandi, così niente resta "incastrato"
 function resumePlay() { state = 'play'; ship.tx = null; keyL = keyR = false; ctrlPtr = {}; }
@@ -1635,13 +1775,14 @@ canvas.addEventListener('pointerup', e => {
   if (state === 'photo') return;
   if (ignoreUp) { ignoreUp = false; return; }
   if (state === 'play') { if (mode === 'bonus' && e.pointerType === 'mouse') fire(); return; }   // bonus col mouse: clic = un colpo
-  if (state === 'title') { const r1 = canvas.getBoundingClientRect(), di = diffAt(e.clientX - r1.left, e.clientY - r1.top); if (di >= 0) { setDiff(di); return; } if (TOUCH && onMus(e.clientX - r1.left, e.clientY - r1.top)) { toggleMusic(); return; } }
+  if (state === 'title') { const r1 = canvas.getBoundingClientRect(), di = diffAt(e.clientX - r1.left, e.clientY - r1.top); if (di >= 0) { setDiff(di); return; } if (TOUCH && onMus(e.clientX - r1.left, e.clientY - r1.top)) { toggleMusic(); return; } if (TOUCH && onSwap(e.clientX - r1.left, e.clientY - r1.top)) { toggleSwap(); return; } }
   if (state === 'intro') { if (introA > 0.3) endIntro(); return; }
   if (state === 'pause') resumePlay();
   else if (state === 'bonusIntro') goBonus();
   else if (state === 'board' && resumeLevel() && onResume(e.clientX - canvas.getBoundingClientRect().left, e.clientY - canvas.getBoundingClientRect().top)) newGame(resumeLevel());
   else if (state === 'title' || state === 'board') newGame();
   else if (state === 'ascend') { if (ascT > 2) endAscend(); }
+  else if (state === 'travel') { if (travel.t > 0.6) endTravel(); }
   else if (state === 'over') handleKey('Enter');
   else if (state === 'initials') { if (initials.length === 3) handleKey('Enter'); else openKeyboard(); }
 });
@@ -1672,6 +1813,7 @@ function handleKey(k) {
     else if (state === 'board' && k === 'Escape') state = 'title';
     return;
   }
+  if (state === 'travel') { if ((k === 'Enter' || k === ' ' || k === 'Escape') && travel.t > 0.6) endTravel(); return; }
   if (state === 'ascend') { if ((k === 'Enter' || k === ' ' || k === 'Escape') && ascT > 2) endAscend(); return; }
   if (state === 'over') {
     if (overTimer < 1) return;
@@ -1773,6 +1915,7 @@ function update(dt) {
   landed.forEach(l => l.t = Math.min(1, l.t + dt * 3));
   if (state === 'over') overTimer += dt;
   if (state === 'ascend') updateAscend(dt);
+  if (state === 'travel') updateTravel(dt);
   if (state === 'bonusIntro') introT += dt;
   if (state === 'intro') updateIntro(dt);
   if (state !== 'play') return;
@@ -2769,7 +2912,7 @@ function drawOverlay(time) {
     if (blinkOn()) text(START, W / 2, iy + s * 8.4, s * 1.1, '#ff8fd8');
     if (!TOUCH) text('C = CLASSIFICA   1 2 3 = DIFFICOLTA', W / 2, iy + s * 10.4, s * 0.7, '#ccc');
     if (!TOUCH) text(`V = VELOCITA TASTIERA: ${keySpeed().name}   M = MUSICA: ${musicOn ? 'SI' : 'NO'}`, W / 2, iy + s * 12, s * 0.7, '#7fd3ff');
-    if (TOUCH) drawMusicBtn(Math.min(iy + s * 11, H - s * 1.6), s); else musRect = null;
+    if (TOUCH) drawMusicBtn(Math.min(iy + s * 11, H - s * 1.6), s); else musRect = swapRect = null;
   }
   if (state === 'bonusIntro') {
     ctx.fillStyle = `rgba(0,0,0,${Math.min(0.65, introT * 1.5).toFixed(2)})`; ctx.fillRect(0, 0, W, H);
@@ -2807,6 +2950,7 @@ function drawOverlay(time) {
     if (TOUCH) drawMusicBtn(H * 0.42 + s * 8, s);
   }
   if (state === 'ascend') drawAscend(time);
+  if (state === 'travel') drawTravel(time);
   if (state === 'over') {
     ctx.fillStyle = `rgba(0,0,0,${Math.min(0.7, overTimer)})`; ctx.fillRect(0, 0, W, H);
     text('GAME OVER', W / 2, H * 0.26, s * 3.4, '#ff3b3b');
@@ -3138,7 +3282,7 @@ function draw(time) {
   if (shake > 0) ctx.translate((Math.random() - .5) * shake, (Math.random() - .5) * shake);
   drawBackdrop(time);
   // posti della fila a terra: cerchi vuoti, così si vede quanti ne restano
-  if (state === 'play' || state === 'pause' || state === 'over' || state === 'ascend' || state === 'bonusIntro' || state === 'intro') {
+  if (state === 'play' || state === 'pause' || state === 'over' || state === 'ascend' || state === 'travel' || state === 'bonusIntro' || state === 'intro') {
     ctx.strokeStyle = 'rgba(255,255,255,0.35)'; ctx.lineWidth = 2;
     for (let i = landed.length; i < GROUND_SLOTS; i++) { const p = landedPos(i); ctx.beginPath(); ctx.arc(p.x, p.y, LR - 1, 0, 6.28); ctx.stroke(); }
   }
@@ -3160,7 +3304,7 @@ function draw(time) {
   ctx.globalAlpha = 1;
   floaters.forEach(f => { ctx.globalAlpha = Math.max(0, Math.min(1, f.t)); text(f.text, f.x, f.y, FS * 1.1, f.color); });
   ctx.globalAlpha = 1;
-  if (state === 'play' || state === 'pause' || state === 'over' || state === 'ascend' || state === 'bonusIntro') {
+  if (state === 'play' || state === 'pause' || state === 'over' || state === 'ascend' || state === 'travel' || state === 'bonusIntro') {
     drawHUD();
     if (mode === 'bonus' && bonus) drawBonusBox();
     if (slowK < 0.99 && mode === 'normal') {
