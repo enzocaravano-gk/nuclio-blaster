@@ -1788,7 +1788,7 @@ canvas.addEventListener('pointerup', e => {
   else if (state === 'initials') { if (initials.length === 3) handleKey('Enter'); else openKeyboard(); }
 });
 addEventListener('pointerup', e => { if (e.target !== canvas) endDrag(e); });
-addEventListener('visibilitychange', () => { if (document.hidden && state === 'travel') endTravel(); if (document.hidden && fotoStream) stopCam(); if (document.hidden && state === 'play') state = 'pause'; keyL = keyR = false; ctrlPtr = {}; });
+addEventListener('visibilitychange', () => { if (document.hidden && state === 'travel') endTravel(); if (document.hidden && state === 'intro') endIntro(); if (document.hidden && fotoStream) stopCam(); if (document.hidden && state === 'play') state = 'pause'; keyL = keyR = false; ctrlPtr = {}; });
 addEventListener('blur', () => { keyL = keyR = false; ctrlPtr = {}; });
 // velocità del razzo con la tastiera: si sceglie col tasto V (nel menu o in pausa) e resta salvata
 const KEY_SPEEDS = [{ name: 'LENTA', k: 0.42 }, { name: 'MEDIA', k: 0.7 }, { name: 'VELOCE', k: 1.0 }];
@@ -2510,6 +2510,7 @@ for (const k in SFONDI) {
   im.src = `sfondi/${SFONDI[k]}.webp`; SFONDI_IMG[k] = im;
 }
 function drawBackdrop(time) {
+  if (state === 'intro' && introA < I_SWAP) { drawHome(time); return; }
   const sc = SCENES[sceneIdx()], im = SFONDI_IMG[sc.name];
   if (!im || !im.complete || !im.naturalWidth) { drawBackground(time); return; }
   const HB = (state === 'title' || state === 'board') ? H : H - ctrlH();   // sopra il pannello dei pulsanti
@@ -2938,9 +2939,13 @@ function drawOverlay(time) {
   }
   if (state === 'intro') {
     const t = introA;
-    text('NUCLIO BLASTER', W / 2, H * 0.2, s * 2.2, '#ffe066');
-    text(t < 2.3 ? 'NUCLIO STA ARRIVANDO...' : t < 3.3 ? 'NUCLIO A BORDO!' : 'MOTORI ACCESI!', W / 2, H * 0.2 + s * 3, s * 1.1, t < 3.3 ? '#7CF5C4' : '#ff8fd8');
-    text(`LIVELLO ${level} - ${sceneNameFor(level)}`, W / 2, H * 0.2 + s * 5.2, s * 0.8, '#ffffff');
+    if (t < I_SWAP) {
+      text('NUCLIO BLASTER', W / 2, H * 0.2, s * 2.2, '#ffe066');
+      text(t < I_WALK0 ? 'NUCLIO SALUTA SUA MOGLIE' : t < I_IGN ? 'NUCLIO SALE A BORDO' : 'PARTE PER LA SUA AVVENTURA!', W / 2, H * 0.2 + s * 3, s * 1.1, t < I_WALK0 ? '#ff8fb0' : t < I_IGN ? '#7CF5C4' : '#ff8fd8');
+    } else {
+      text(sceneNameFor(level), W / 2, H * 0.2, s * 2.2, '#ffe066');
+      text(`LIVELLO ${level}`, W / 2, H * 0.2 + s * 3, s * 1.1, '#7CF5C4');
+    }
     if (t > 0.3 && blinkOn()) text(TOUCH ? 'TOCCA PER SALTARE' : 'INVIO PER SALTARE', W / 2, H * 0.2 + s * 7.4, s * 0.7, '#cccccc');
   }
   if (state === 'pause') {
@@ -3032,68 +3037,195 @@ function drawShipSprite(cx, bottom, p, alpha = 1) {
 }
 
 // =====================================================================
-//  INTRO in stile anni '90: Nuclio (capelli neri) arriva a piedi, sale sul razzo, si accendono i motori
-//  Dura circa 4 secondi; toccando lo schermo (o con Invio) si salta.
+//  INTRO: davanti a casa, all'alba, Nuclio da un bacio alla moglie (capelli bianchi) e tra loro
+//  compare un cuoricino; poi sale sul razzo, parte e atterra nel primo livello: inizia l'avventura.
+//  Dura circa 9 secondi; toccando lo schermo (o con Invio) si salta.
 // =====================================================================
 const NUCLIO_A = ['..kkkk..', '.kkkkkk.', '.kkksse.', '.kkssss.', '..ssss..', '.rrrrrr.', '.rrrrrr.', '.srrrrs.', '..bbbb..', '.bb..bb.', 'dd....dd'];
 const NUCLIO_B = ['..kkkk..', '.kkkkkk.', '.kkksse.', '.kkssss.', '..ssss..', '.rrrrrr.', '.rrrrrr.', '.srrrrs.', '..bbbb..', '...bb...', '..ddd...'];
 const NUCLIO_C = { k: '#111111', s: '#f1c27d', e: '#222222', r: '#e63946', b: '#2a4d9b', d: '#3b2a20' };
-const INTRO_LEN = 4.4;
-let introA = 0, introBanner = null, introStep = 0;
-function startIntro() { introA = 0; introStep = 0; introBanner = banner; banner = null; state = 'intro'; }
+// --- la moglie di Nuclio: capelli bianchi, vestito lilla (guarda a destra, verso Nuclio) ---
+const MOGLIE = ['..wwww..', '.wwwwww.', 'wwwwsse.', 'wwwssps.', 'ww.sss..', '.vvvvvv.', '.vvvvvv.', '.svvvvs.', '.vvvvvv.', 'vvvvvvvv', '..d..d..'];
+const MOGLIE_C = { w: '#f4f4f4', s: '#f1c27d', e: '#222222', p: '#f08a8a', v: '#a77bd8', d: '#5a3a2a' };
+const CUORE = ['.rr.rr.', 'rhrrrrr', 'rrrrrrr', '.rrrrr.', '..rrr..', '...r...'];
+const CUORE_C = { r: '#ff3d6e', h: '#ffc2d1' };
+const mirror = rows => rows.map(r => [...r].reverse().join(''));
+// tempi dell'intro (secondi)
+const I_KISS0 = 0.6, I_HEART = 1.1, I_KISS1 = 2.4, I_WALK0 = 2.6, I_WALK1 = 4.0, I_JUMP1 = 4.5,
+      I_IGN = 4.7, I_UP0 = 5.2, I_TOP = 6.7, I_SWAP = 7.0, I_DOWN = 7.3, I_LAND = 9.1;
+let introA = 0, introBanner = null, introFx = {}, introEng = null;
+function startIntro() { introA = 0; introFx = {}; introEng = null; introBanner = banner; banner = null; state = 'intro'; }
 function endIntro() {
   if (state !== 'intro') return;
+  engineStop(introEng); introEng = null;
+  ship.x = W / 2; ship.tx = null; spawnTimer = 0.6;
   state = 'play'; banner = introBanner; introBanner = null;
   sfx.level();
 }
+// posizioni nella scena di casa
+const homeRocketX = () => W * 0.78;
+const homeWifeX = () => W * 0.36;
+// altezza del razzo da terra (decollo da casa, discesa nel primo livello)
+function introLift() {
+  const t = introA, top = shipBottom() + shipH() * 2;
+  if (t < I_UP0) return 0;
+  if (t < I_TOP) { const u = (t - I_UP0) / (I_TOP - I_UP0); return u * u * top; }
+  if (t < I_DOWN) return top;
+  const u = Math.min(1, (t - I_DOWN) / (I_LAND - I_DOWN)); return (1 - u) * (1 - u) * top;
+}
 function updateIntro(dt) {
   introA += dt;
-  const t = introA;
-  // passi, porta, motori
-  if (t < 2.3 && Math.floor(t / 0.25) > introStep) { introStep = Math.floor(t / 0.25); noise(0.04, 900, 2, 0.25); }
-  if (t >= 2.3 && introStep < 100) { introStep = 100; tone(500, 0.08, 'square', 0.05); tone(700, 0.08, 'square', 0.05, 0.08); }
-  if (t >= 2.6 && introStep < 101) { introStep = 101; [523, 784, 1046].forEach((f, i) => tone(f, 0.08, 'square', 0.05, i * 0.05)); }
-  if (t >= 3.3 && introStep < 102) { introStep = 102; noise(1.1, 140, 0.6, 0.7, 0, 'lowpass'); tone(60, 1.0, 'sawtooth', 0.06, 0, 80); }
-  if (t >= 3.3) {
-    shake = Math.max(shake, 3);
-    const bx = ship.x, by = shipBottom();
-    for (let i = 0; i < 2; i++) particles.push({ x: bx + R(-14, 14), y: by + R(-2, 4), vx: R(-160, 160), vy: R(-60, 10), life: R(0.4, 0.8), max: 0.8, color: Math.random() < 0.5 ? '#dddddd' : '#ffb347', size: R(4, 8) });
+  const t = introA, once = k => introFx[k] ? false : (introFx[k] = true);
+  // passi mentre Nuclio va al razzo
+  if (t > I_WALK0 && t < I_WALK1) { const st = Math.floor(t / 0.25); if (introFx.step !== st) { introFx.step = st; noise(0.04, 900, 2, 0.25); } }
+  // il bacio: schiocco e due note dolci
+  if (t >= I_HEART && once('bacio')) { noise(0.05, 3500, 2, 0.3); tone(1046, 0.18, 'triangle', 0.06, 0.05); tone(1318, 0.3, 'triangle', 0.06, 0.18); tone(1568, 0.4, 'sine', 0.04, 0.32); }
+  // portellone
+  if (t >= I_WALK1 && once('porta')) { tone(500, 0.08, 'square', 0.05); tone(700, 0.08, 'square', 0.05, 0.08); }
+  if (t >= I_JUMP1 && once('dentro')) [523, 784, 1046].forEach((f, i) => tone(f, 0.08, 'square', 0.05, i * 0.05));
+  // motori: si accendono, spingono al decollo, si abbassano fuori schermo, frenano in discesa
+  if (t >= I_IGN && once('motori')) introEng = engineStart();
+  if (introEng) {
+    if (t < I_UP0) engineSet(introEng, 0.12 + (t - I_IGN) * 0.4, 60 + (t - I_IGN) * 50);
+    else if (t < I_TOP) engineSet(introEng, 0.32, 85 + (t - I_UP0) * 30);
+    else if (t < I_DOWN) engineSet(introEng, 0.08, 70);
+    else engineSet(introEng, 0.26, 95 - (t - I_DOWN) * 15);
   }
-  if (t >= INTRO_LEN) endIntro();
+  if (t >= I_SWAP && once('cambio')) ship.x = W / 2;
+  // fumo e fiamme quando il razzo e' vicino a terra
+  if (t >= I_IGN && t < I_LAND) {
+    const x = t < I_SWAP ? homeRocketX() : W / 2, by = shipBottom() - introLift();
+    if (by > groundY() - shipH() * 3) {
+      shake = Math.max(shake, t < I_UP0 ? 2 : 3);
+      for (let i = 0; i < 2; i++) particles.push({ x: x + R(-14, 14), y: shipBottom() + R(-2, 4), vx: R(-170, 170), vy: R(-70, 10), life: R(0.4, 0.8), max: 0.8, color: Math.random() < 0.5 ? '#dddddd' : '#ffb347', size: R(4, 8) });
+    }
+  }
+  if (t >= I_LAND) {
+    sfx.touchdown(); shake = Math.max(shake, 8);
+    for (let i = 0; i < 16; i++) particles.push({ x: W / 2 + R(-20, 20), y: shipBottom() - R(0, 4), vx: R(-260, 260), vy: R(-120, -20), life: R(0.4, 0.8), max: 0.8, color: '#dddddd', size: R(4, 8) });
+    endIntro();
+  }
+}
+// la casa di Nuclio all'alba: cielo caldo, colline, casetta col tetto rosso, prato, steccato e la rampa del razzo
+function drawHome(time) {
+  const HB = H - ctrlH(), ys = shipBottom(), u = Math.max(2, Math.round(shipW() / 26));
+  const px = v => Math.round(v / u) * u;
+  let g = ctx.createLinearGradient(0, 0, 0, ys);
+  g.addColorStop(0, '#24407e'); g.addColorStop(0.55, '#7d6fb0'); g.addColorStop(0.85, '#f4a983'); g.addColorStop(1, '#ffd29a');
+  ctx.fillStyle = g; ctx.fillRect(0, 0, W, ys);
+  // sole che sorge
+  const sx = W * 0.6, sy = ys - H * 0.2, sr = Math.max(18, W * 0.08);
+  ctx.fillStyle = 'rgba(255,226,140,0.35)'; ctx.beginPath(); ctx.arc(sx, sy, sr * 1.6, 0, 6.29); ctx.fill();
+  ctx.fillStyle = '#ffe08a'; ctx.beginPath(); ctx.arc(sx, sy, sr, 0, 6.29); ctx.fill();
+  // nuvolette a blocchi
+  ctx.fillStyle = 'rgba(255,240,235,0.8)';
+  [[0.15, 0.2, 1], [0.7, 0.12, 1.3], [0.45, 0.32, 0.8]].forEach(([cx, cy, k]) => {
+    const x = px(cx * W + Math.sin(time * 0.2 + cx * 9) * 8), y = px(cy * H), w = px(60 * k);
+    ctx.fillRect(x, y, w, u * 3); ctx.fillRect(x + u * 3, y - u * 2, w - u * 7, u * 2); ctx.fillRect(x + u * 6, y - u * 4, w - u * 14, u * 2);
+  });
+  // colline
+  [['#7fa86a', 0.17, 0.9], ['#5e8f52', 0.1, 1.7]].forEach(([c, hh, f]) => {
+    ctx.fillStyle = c;
+    for (let x = 0; x < W; x += u) { const h = H * hh * (0.6 + 0.4 * Math.sin(x / W * 3.1 * f + f)); ctx.fillRect(x, px(ys - h), u, ys - px(ys - h) + 1); }
+  });
+  // prato fino al pannello dei pulsanti, con il vialetto
+  ctx.fillStyle = '#4f9a3c'; ctx.fillRect(0, ys, W, HB - ys);
+  ctx.fillStyle = '#3f8530'; for (let x = 0; x < W; x += u * 6) ctx.fillRect(x, ys + u * 3, u * 3, u);
+  ctx.fillStyle = '#d3b27a'; ctx.fillRect(0, ys, W, u * 2);
+  ctx.fillStyle = '#3c6e2c'; ctx.fillRect(0, ys + u * 8, W, HB - ys - u * 8);
+  // fiori sul prato
+  for (let i = 0; i < 26; i++) {
+    const x = px((i * 97.3) % W), y = ys + u * (4 + (i * 7) % 8);
+    ctx.fillStyle = ['#ff6b8a', '#ffe066', '#ffffff', '#ff9f43'][i % 4]; ctx.fillRect(x, y, u, u);
+  }
+  // casetta
+  const hx = px(W * 0.02), hw = px(W * 0.28), hh = px(Math.min(W * 0.26, H * 0.16)), hy = ys - hh;
+  ctx.fillStyle = '#7a5a3a'; ctx.fillRect(hx - u, hy - u, hw + u * 2, hh + u);
+  ctx.fillStyle = '#f3e3c3'; ctx.fillRect(hx, hy, hw, hh);
+  // tetto a gradini
+  ctx.fillStyle = '#b8352a';
+  const steps = Math.round(hw / u / 2) + 2;
+  for (let k = 0; k < steps; k++) { const w = hw + u * 4 - k * u * 2; if (w <= 0) break; ctx.fillRect(hx - u * 2 + k * u, hy - (k + 1) * u, w, u); }
+  // comignolo e fumo
+  const cx0 = hx + hw * 0.72; ctx.fillStyle = '#8a3b2a'; ctx.fillRect(cx0, hy - u * 9, u * 3, u * 6);
+  for (let i = 0; i < 4; i++) { const k = (time * 0.4 + i / 4) % 1; ctx.fillStyle = `rgba(240,240,240,${(0.6 * (1 - k)).toFixed(2)})`; ctx.fillRect(px(cx0 + u + Math.sin(k * 6 + i) * u * 2), px(hy - u * 11 - k * u * 14), u * 2, u * 2); }
+  // porta e finestra accesa
+  ctx.fillStyle = '#7a4a2a'; ctx.fillRect(hx + px(hw * 0.14), ys - px(hh * 0.62), px(hw * 0.2), px(hh * 0.62));
+  ctx.fillStyle = '#ffe066'; ctx.fillRect(hx + px(hw * 0.14) + px(hw * 0.15), ys - px(hh * 0.32), u, u);
+  const wx = hx + px(hw * 0.52), wy = hy + px(hh * 0.25), ww = px(hw * 0.32), wh = px(hh * 0.34);
+  ctx.fillStyle = '#ffe08a'; ctx.fillRect(wx, wy, ww, wh);
+  ctx.fillStyle = '#7a5a3a'; ctx.fillRect(wx + ww / 2 - u / 2, wy, u, wh); ctx.fillRect(wx, wy + wh / 2 - u / 2, ww, u);
+  ctx.fillStyle = '#5e8f52'; ctx.fillRect(wx - u, wy + wh, ww + u * 2, u * 2);
+  ['#ff5a7a', '#ffe066', '#ff5a7a', '#ffffff'].forEach((c, k) => { ctx.fillStyle = c; ctx.fillRect(wx + k * ww / 4 + u, wy + wh - u, u, u); });
+  // steccato bianco
+  ctx.fillStyle = '#f2f2f2';
+  for (let x = hx + hw + u * 4; x < W * 0.62; x += u * 4) ctx.fillRect(px(x), ys - u * 7, u * 2, u * 7);
+  ctx.fillRect(hx + hw + u * 4, ys - u * 5, px(W * 0.62 - hx - hw - u * 4), u);
+  // alberello
+  const tx = px(W * 0.93); ctx.fillStyle = '#6b4a2a'; ctx.fillRect(tx, ys - u * 10, u * 2, u * 10);
+  ctx.fillStyle = '#3f7d3a'; ctx.fillRect(tx - u * 4, ys - u * 18, u * 10, u * 8); ctx.fillRect(tx - u * 2, ys - u * 21, u * 6, u * 3);
+  // rampa di lancio sotto il razzo
+  const rx = homeRocketX(); ctx.fillStyle = '#8a8fa8'; ctx.fillRect(px(rx - shipW() * 0.6), ys - u, px(shipW() * 1.2), u * 2);
+  ctx.fillStyle = '#5a5f78'; ctx.fillRect(px(rx - shipW() * 0.6), ys + u, px(shipW() * 1.2), u);
 }
 function drawIntro(time) {
-  const t = introA, p = shipW() / 13, bottom = shipBottom(), x = ship.x;
-  const lift = t > 3.3 ? Math.min(10, (t - 3.3) * 22) + Math.sin(time * 50) * 1.2 : 0;
-  // motori
-  if (t > 3.3) {
-    const fl = p * (2 + Math.min(1, (t - 3.3) * 2) * (3 + Math.abs(Math.sin(time * 30)) * 2));
-    ctx.fillStyle = '#ff7b00'; ctx.fillRect(x - p * 1.5, bottom - lift, p * 3, fl);
-    ctx.fillStyle = '#ffe066'; ctx.fillRect(x - p * 0.5, bottom - lift, p, fl * 0.7);
+  const t = introA, p = shipW() / 13, bottom = shipBottom();
+  const home = t < I_SWAP;
+  const rx = home ? homeRocketX() : W / 2, lift = introLift() + (t >= I_IGN && t < I_UP0 ? Math.sin(time * 50) * 1.2 : 0);
+  // razzo (in volo con la fiamma)
+  if (t < I_TOP || t >= I_DOWN - 0.05) {
+    if (t >= I_IGN) drawRocketFlying(rx, bottom - lift, p, time, t < I_UP0 ? 0.3 + (t - I_IGN) * 1.4 : t < I_TOP ? 1 : 0.8);
+    else drawShipSprite(rx, bottom, p);
   }
-  drawShipSprite(x, bottom - lift, p);
-  // portellone: si apre quando Nuclio arriva, si chiude dopo che è salito
-  const x0 = x - p * 6.5, y0 = bottom - lift - p * SHIP_SPRITE.length;
-  if (t > 2.3 && t < 3.25) {
-    ctx.fillStyle = '#1a1a2e'; ctx.fillRect(Math.round(x0 + 5 * p), Math.round(y0 + 10 * p), Math.ceil(3 * p), Math.ceil(5 * p));
-    ctx.fillStyle = '#ffe066'; ctx.fillRect(Math.round(x0 + 5 * p), Math.round(y0 + 10 * p), Math.ceil(3 * p), Math.ceil(p * 0.5));
-  }
-  // Nuclio
-  if (t < 3.1) {
-    const door = x - p * 0.5, stop = x - shipW() * 0.95;
-    let nx, ny = bottom, k = 1, frame = NUCLIO_A;
-    if (t < 2.3) {
-      nx = lerp(-p * 8, stop, Math.min(1, t / 2.2));
-      frame = Math.floor(t * 8) % 2 ? NUCLIO_A : NUCLIO_B;
-      ny = bottom - (Math.floor(t * 8) % 2 ? p * 0.5 : 0);
-    } else if (t < 2.6) {
-      nx = stop; frame = NUCLIO_B;                 // si ferma e guarda il razzo
-    } else {
-      const u = Math.min(1, (t - 2.6) / 0.5);      // salto dentro il portellone, rimpicciolendo
-      nx = lerp(stop, door, u); ny = lerp(bottom, y0 + 15 * p, u) - Math.sin(u * Math.PI) * p * 6; k = lerp(1, 0.4, u);
+  if (home) {
+    const x0 = rx - p * 6.5, y0 = bottom - lift - p * SHIP_SPRITE.length;
+    // portellone aperto mentre Nuclio sale
+    if (t > I_WALK1 - 0.2 && t < I_JUMP1 + 0.15) {
+      ctx.fillStyle = '#1a1a2e'; ctx.fillRect(Math.round(x0 + 5 * p), Math.round(y0 + 10 * p), Math.ceil(3 * p), Math.ceil(5 * p));
+      ctx.fillStyle = '#ffe066'; ctx.fillRect(Math.round(x0 + 5 * p), Math.round(y0 + 10 * p), Math.ceil(3 * p), Math.ceil(p * 0.5));
     }
-    const q = p * k;
-    drawSprite(frame, NUCLIO_C, nx - q * 4, ny - q * 11, q);
-    if (t < 2.3) text('NUCLIO', nx, ny - q * 11 - 12, Math.max(10, FS * 0.6), '#ffffff');
+    const c = p * 1.5;   // nella scena di casa i personaggi sono piu' grandi
+    // la moglie: si avvicina per il bacio, poi saluta con la mano
+    const lean = t > I_KISS0 && t < I_KISS1 ? c * 0.9 * Math.min(1, (t - I_KISS0) / 0.3, (I_KISS1 - t) / 0.3) : 0;
+    const wx = homeWifeX() + lean, wy = bottom - c * 11;
+    drawSprite(MOGLIE, MOGLIE_C, wx - c * 4, wy, c);
+    if (t > I_WALK0) {
+      const up = Math.floor(time * 4) % 2;
+      // braccio alzato che saluta: la mano va avanti e indietro
+      const hx2 = wx + c * (up ? 4.2 : 3.6);
+      ctx.fillStyle = MOGLIE_C.v; ctx.fillRect(Math.round(wx + c * 3), Math.round(wy + c * 4), Math.ceil(c), Math.ceil(c * 2));
+      ctx.fillStyle = MOGLIE_C.s; ctx.fillRect(Math.round(hx2), Math.round(wy + c * 1.2), Math.ceil(c), Math.ceil(c * 3));
+    }
+    // Nuclio
+    if (t < I_JUMP1) {
+      const kissX = homeWifeX() + c * 8 - lean, door = rx - p * 0.5, stop = rx - shipW() * 0.95;
+      let nx, ny = bottom, k = 1, frame = mirror(NUCLIO_B);
+      if (t < I_WALK0) { nx = kissX; frame = mirror(NUCLIO_B); }
+      else if (t < I_WALK1) {
+        const u = (t - I_WALK0) / (I_WALK1 - I_WALK0); nx = lerp(kissX, stop, u);
+        frame = Math.floor(t * 8) % 2 ? NUCLIO_A : NUCLIO_B; ny = bottom - (Math.floor(t * 8) % 2 ? c * 0.5 : 0);
+      } else {
+        const u = Math.min(1, (t - I_WALK1) / (I_JUMP1 - I_WALK1));
+        nx = lerp(stop, door, u); ny = lerp(bottom, y0 + 15 * p, u) - Math.sin(u * Math.PI) * p * 6; k = lerp(1, 0.27, u); frame = NUCLIO_B;
+      }
+      const q = c * k;
+      drawSprite(frame, NUCLIO_C, nx - q * 4, ny - q * 11, q);
+      if (t < I_KISS0 + 0.2) text('NUCLIO', nx, ny - q * 11 - 12, Math.max(10, FS * 0.6), '#ffffff');
+    }
+    // il cuoricino tra loro due
+    if (t > I_HEART && t < I_WALK1) {
+      const a = t - I_HEART, life = I_WALK1 - I_HEART, alpha = Math.min(1, a * 4, (life - a) / 0.6);
+      const qh = c * 0.8 * (1 + 0.12 * Math.sin(a * 12)) * Math.min(1, a * 5);
+      const hx = homeWifeX() + c * 4, hy = bottom - c * 13.5 - a * c * 5;
+      ctx.globalAlpha = Math.max(0, alpha);
+      drawSprite(CUORE, CUORE_C, hx - qh * 3.5, hy - qh * 3, qh);
+      ctx.globalAlpha = 1;
+    }
+  }
+  // passaggio dalla casa al primo livello mentre il razzo e' fuori schermo
+  if (t > I_TOP && t < I_DOWN) {
+    const a = t < I_SWAP ? (t - I_TOP) / (I_SWAP - I_TOP) : 1 - (t - I_SWAP) / (I_DOWN - I_SWAP);
+    ctx.fillStyle = `rgba(10,12,40,${Math.max(0, Math.min(1, a)).toFixed(2)})`; ctx.fillRect(0, 0, W, H);
   }
 }
 // =====================================================================
@@ -3283,7 +3415,7 @@ function draw(time) {
   if (shake > 0) ctx.translate((Math.random() - .5) * shake, (Math.random() - .5) * shake);
   drawBackdrop(time);
   // posti della fila a terra: cerchi vuoti, così si vede quanti ne restano
-  if (state === 'play' || state === 'pause' || state === 'over' || state === 'ascend' || state === 'travel' || state === 'bonusIntro' || state === 'intro') {
+  if (state === 'play' || state === 'pause' || state === 'over' || state === 'ascend' || state === 'travel' || state === 'bonusIntro' || (state === 'intro' && introA >= I_SWAP)) {
     ctx.strokeStyle = 'rgba(255,255,255,0.35)'; ctx.lineWidth = 2;
     for (let i = landed.length; i < GROUND_SLOTS; i++) { const p = landedPos(i); ctx.beginPath(); ctx.arc(p.x, p.y, LR - 1, 0, 6.28); ctx.stroke(); }
   }

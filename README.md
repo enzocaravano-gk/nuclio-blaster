@@ -5,7 +5,7 @@ Nuclio sale sul suo razzo, in stile anni '90, e affronta la pioggia di sfere. È
 Gioca qui: https://enzocaravano-gk.github.io/nuclio-blaster/
 
 ## Come si gioca
-- All'inizio della partita c'è un'animazione: Nuclio, coi capelli neri, arriva a piedi, sale sul razzo e accende i motori. Toccando lo schermo la si salta.
+- All'inizio della partita c'è un'animazione: all'alba, davanti a casa, Nuclio dà un bacio alla moglie dai capelli bianchi e tra loro compare un cuoricino. Poi lui sale sul razzo, lei lo saluta con la mano, il razzo parte col rumore dei motori e atterra nel primo livello: inizia l'avventura. Dura circa 9 secondi e toccando lo schermo la si salta.
 - La navicella è un razzo in pixel-art, come quello dello sfondo della Luna.
 - La navicella sta in basso e si muove solo a destra e a sinistra. Al computer spara da sola, sul telefono si spara col pulsante FUOCO.
 - **Telefono e iPad:** sotto il gioco c'è un pannello con ◀ ▶ e un grosso pulsante FUOCO, da tenere premuto per sparare. Nel bonus FUOCO spara un colpo alla volta.
