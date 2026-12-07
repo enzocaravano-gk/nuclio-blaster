@@ -17,7 +17,11 @@
   body { display: flex; flex-direction: column; height: 100dvh; box-sizing: border-box;
     padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left); }
   body.kbfix { position: fixed; left: 0; right: 0; top: 0; }
-  #stage { position: relative; flex: 1; min-height: 0; }
+  /* su schermi larghi (computer, tablet in orizzontale) il campo resta stretto come un cabinato da sala giochi (3:4),
+     così da un lato all'altro il razzo ci mette poco; ai lati resta uno sfondo scuro */
+  #stage { position: relative; flex: 1; min-height: 0; width: 100%; max-width: calc(100dvh * 0.75); margin: 0 auto;
+    box-shadow: 0 0 0 1px #1d2550, 0 0 40px rgba(60, 90, 200, 0.25); }
+  @media (min-aspect-ratio: 3/4) { html, body { background: radial-gradient(ellipse at center, #121a3d 0%, #05060f 75%); } }
   canvas { position: absolute; inset: 0; display: block; }
   /* campo invisibile: serve solo per scrivere le iniziali in classifica sul telefono */
   #ti {
