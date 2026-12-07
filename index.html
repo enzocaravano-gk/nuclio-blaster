@@ -3034,27 +3034,46 @@ function drawOverlay(time) {
   }
 }
 
-// ---------- Il razzo in pixel-art (13 x 17 quadretti), come quello dello sfondo della Luna ----------
-const SHIP_SPRITE = [
-  '......r......',
-  '.....rrR.....',
-  '.....rrR.....',
-  '....rrrRR....',
-  '....wwwws....',
-  '...wwwwwss...',
-  '...wwbbbss...',
-  '...wbchcbs...',
-  '...wbcccbs...',
-  '...wwbbbss...',
-  '...wwwwwss...',
-  '...wwwwwss...',
-  '..rwwwwwssR..',
-  '.rrwwwrwssRR.',
-  'rrrwwwrwssRRR',
-  'rrr..rRr..RRR',
-  'rr...oyo...RR',
+// ---------- Il razzo in pixel-art: la sagoma di sempre (13 x 17) ridisegnata a 26 x 34 quadretti, azzurro e oro,
+// col contorno scuro come i nuovi Nuclio. Occupa lo stesso spazio: p resta la misura del quadretto vecchio ----------
+const SHIP_ROWS = 17;
+const SHIP_HD = [
+  '............bb............',
+  '...........bfab...........',
+  '...........bfab...........',
+  '..........bfdaab..........',
+  '..........bfdaab..........',
+  '.........bdfdaaab.........',
+  '.........bdfdaaab.........',
+  '........bddfdaaaab........',
+  '........bokkkkkkhb........',
+  '.......bookkkkkkhhb.......',
+  '......bkookkkkkkhhgb......',
+  '......bkookbbbbkhhgb......',
+  '......bkoobnnnnbhhgb......',
+  '......bkobniieejbhgb......',
+  '......bkbniooeeejbgb......',
+  '......bkbnioeeeejbgb......',
+  '......bkbneeeeecjbgb......',
+  '......bkbneeeeccjbgb......',
+  '......bkobjeeccjbhgb......',
+  '......bkoobjjjjbhhgb......',
+  '......bkookbbbbkhhgb......',
+  '......bkookkkkkkhhgb......',
+  '......bkookkkkkkhhgb......',
+  '......bkookkkkkkhhgb......',
+  '.....bkkookkkkkkhhghb.....',
+  '....bdkkookkdakkhhghab....',
+  '...bddkkookkdakkhhghaab...',
+  '..bdddkkookkdakkhhghaaab..',
+  '.bddddkkookkdakkhhghaaaab.',
+  'bdddddbbbbkkdakkbbbbaaaaab',
+  'bddddb....bddaab....baaaab',
+  'bdddbb....bbbbbb....bbaaab',
+  'bddb......blmmlb......baab',
+  'bbb........lmml........bbb',
 ];
-const SHIP_COLORS = { w: '#f4f6fa', s: '#b9c0cc', r: '#e2401f', R: '#a3260f', b: '#1d3f8f', c: '#3f8cff', h: '#cfe6ff', o: '#ff9d00', y: '#ffe066' };
+const SHIP_HD_C = {'a':'#1670b0', 'b':'#191628', 'c':'#2563c9', 'd':'#29a8e8', 'e':'#3f8cff', 'f':'#8fe3ff', 'g':'#9aa1b4', 'h':'#c4c9d6', 'i':'#cfe6ff', 'j':'#d4940f', 'k':'#f1f2f6', 'l':'#ff9d00', 'm':'#ffe066', 'n':'#ffe27a', 'o':'#ffffff'};
 function drawSprite(rows, colors, x0, y0, p) {
   rows.forEach((row, j) => {
     for (let i = 0; i < row.length; i++) {
@@ -3065,10 +3084,19 @@ function drawSprite(rows, colors, x0, y0, p) {
     }
   });
 }
+// il razzo si disegna una volta sola su una tela piccola, poi si copia ingrandito senza sfumare i quadretti
+let shipCanvas = null;
+function shipImg() {
+  if (shipCanvas) return shipCanvas;
+  shipCanvas = document.createElement('canvas'); shipCanvas.width = 26; shipCanvas.height = 34;
+  const g = shipCanvas.getContext('2d');
+  SHIP_HD.forEach((row, j) => { for (let i = 0; i < row.length; i++) if (row[i] !== '.') { g.fillStyle = SHIP_HD_C[row[i]]; g.fillRect(i, j, 1, 1); } });
+  return shipCanvas;
+}
 function drawShipSprite(cx, bottom, p, alpha = 1) {
-  ctx.globalAlpha = alpha;
-  drawSprite(SHIP_SPRITE, SHIP_COLORS, cx - p * 6.5, bottom - p * SHIP_SPRITE.length, p);
-  ctx.globalAlpha = 1;
+  const sm = ctx.imageSmoothingEnabled; ctx.imageSmoothingEnabled = false; ctx.globalAlpha = alpha;
+  ctx.drawImage(shipImg(), Math.round(cx - p * 6.5), Math.round(bottom - p * SHIP_ROWS), Math.round(p * 13), Math.round(p * SHIP_ROWS));
+  ctx.globalAlpha = 1; ctx.imageSmoothingEnabled = sm;
 }
 
 // =====================================================================
@@ -3285,11 +3313,12 @@ function drawIntro(time) {
     else drawShipSprite(rx, bottom, p);
   }
   if (home) {
-    const x0 = rx - p * 6.5, y0 = bottom - lift - p * SHIP_SPRITE.length;
+    const x0 = rx - p * 6.5, y0 = bottom - lift - p * SHIP_ROWS;
     // portellone aperto mentre Nuclio sale
     if (t > I_WALK1 - 0.2 && t < I_JUMP1 + 0.15) {
-      ctx.fillStyle = '#1a1a2e'; ctx.fillRect(Math.round(x0 + 5 * p), Math.round(y0 + 10 * p), Math.ceil(3 * p), Math.ceil(5 * p));
-      ctx.fillStyle = '#ffe066'; ctx.fillRect(Math.round(x0 + 5 * p), Math.round(y0 + 10 * p), Math.ceil(3 * p), Math.ceil(p * 0.5));
+      ctx.fillStyle = '#191628'; ctx.fillRect(Math.round(x0 + 4.5 * p), Math.round(y0 + 11 * p), Math.ceil(4 * p), Math.ceil(3.5 * p));
+      ctx.fillStyle = '#1a1a2e'; ctx.fillRect(Math.round(x0 + 5 * p), Math.round(y0 + 11.5 * p), Math.ceil(3 * p), Math.ceil(3 * p));
+      ctx.fillStyle = '#ffe066'; ctx.fillRect(Math.round(x0 + 5 * p), Math.round(y0 + 11.5 * p), Math.ceil(3 * p), Math.ceil(p * 0.5));
     }
     if (drawFamiglia(t, time, rx, y0, p, bottom)) {} else {
     const c = p * 1.5;   // nella scena di casa i personaggi sono piu' grandi

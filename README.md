@@ -6,7 +6,7 @@ Gioca qui: https://enzocaravano-gk.github.io/nuclio-blaster/
 
 ## Come si gioca
 - All'inizio della partita c'è un'animazione: all'alba, davanti a casa, Monica (la moglie di Nuclio, capelli bianchi e vestito viola) e il gattino Nù vanno a salutarlo. Monica dà un bacio a Nuclio e tra loro spunta un grande cuore con cuoricini e scintille. Poi Nuclio sale sul razzo, Monica e Nù lo salutano con la mano e con la zampa, il razzo parte col rumore dei motori e atterra nel primo livello: inizia l'avventura. Dura circa 9 secondi e toccando lo schermo la si salta.
-- La navicella è un razzo in pixel-art, come quello dello sfondo della Luna.
+- La navicella è il razzo in pixel-art di sempre, ridisegnato più definito nello stile dei nuovi Nuclio: contorno scuro, luce e ombra, punta e alette azzurre, oblò con la cornice d'oro.
 - La navicella sta in basso e si muove solo a destra e a sinistra. Si spara tenendo premuto: al computer la barra spaziatrice (o la freccia su, o il tasto del mouse), sul telefono il pulsante FUOCO.
 - **Telefono e iPad:** sotto il gioco c'è un pannello con ◀ ▶ e un grosso pulsante FUOCO, da tenere premuto per sparare. Nel bonus FUOCO spara un colpo alla volta.
 - **Comandi invertiti:** nel menu e in pausa il pulsante "FUOCO A DESTRA / FUOCO A SINISTRA" sposta FUOCO a sinistra e le frecce a destra, per chi si trova meglio così. La scelta resta salvata.
