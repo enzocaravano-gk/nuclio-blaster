@@ -5,7 +5,7 @@ Nuclio sale sul suo razzo, in stile anni '90, e affronta la pioggia di sfere. È
 Gioca qui: https://enzocaravano-gk.github.io/nuclio-blaster/
 
 ## Come si gioca
-- All'inizio della partita c'è un'animazione: all'alba, davanti a casa, Nuclio dà un bacio alla moglie dai capelli bianchi e tra loro compare un cuoricino. Poi lui sale sul razzo, lei lo saluta con la mano, il razzo parte col rumore dei motori e atterra nel primo livello: inizia l'avventura. Dura circa 9 secondi e toccando lo schermo la si salta.
+- All'inizio della partita c'è un'animazione: all'alba, davanti a casa, Monica (la moglie di Nuclio, capelli bianchi e vestito viola) e il gattino Nù vanno a salutarlo. Monica dà un bacio a Nuclio e tra loro spunta un grande cuore con cuoricini e scintille. Poi Nuclio sale sul razzo, Monica e Nù lo salutano con la mano e con la zampa, il razzo parte col rumore dei motori e atterra nel primo livello: inizia l'avventura. Dura circa 9 secondi e toccando lo schermo la si salta.
 - La navicella è un razzo in pixel-art, come quello dello sfondo della Luna.
 - La navicella sta in basso e si muove solo a destra e a sinistra. Al computer spara da sola, sul telefono si spara col pulsante FUOCO.
 - **Telefono e iPad:** sotto il gioco c'è un pannello con ◀ ▶ e un grosso pulsante FUOCO, da tenere premuto per sparare. Nel bonus FUOCO spara un colpo alla volta.
@@ -55,10 +55,14 @@ Gioca qui: https://enzocaravano-gk.github.io/nuclio-blaster/
 
 ## Quando la partita finisce
 
-Dalla punta del razzo sale un raggio di luce calda. Nuclio, diventato angelo con le ali luminose e l'aureola, vola verso il cielo, mentre compaiono tre frasi sul suo coraggio. L'animazione dura circa 9 secondi e dopo 2 secondi si può saltare con un tocco. Poi arriva la schermata dei punti.
+Dalla punta del razzo sale un raggio di luce calda. Nuclio, diventato angelo con le ali e l'aureola, vola verso il cielo (ogni volta in una delle sei versioni: con la felpa, col pollice in su, con gli occhiali da sole, in meditazione, col pallone, con il joypad), mentre compaiono tre frasi sul suo coraggio. L'animazione dura circa 9 secondi e dopo 2 secondi si può saltare con un tocco. Poi arriva la schermata dei punti.
 
 Il gioco è dedicato a Nunzio, al suo coraggio e alla sua voglia di aiutare gli altri.
 
 ## Privacy
 La classifica e le scelte restano nel browser (localStorage).
 La foto ricordo resta solo sul dispositivo: non viene inviata a nessun server e il gioco non la conserva.
+
+## Personaggi
+
+Le immagini di Nuclio, di Monica, del gattino Nù e dei sei Nuclio-angelo sono nella cartella `personaggi/`.

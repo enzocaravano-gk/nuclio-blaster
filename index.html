@@ -134,6 +134,7 @@ const GLYPH_SRC = {
   '_':'..............................#####', '?':'.###.#...#....#...#...#.........#..',
   "'":'..#....#...#.......................', '(':'...#...#...#....#....#.....#.....#.',
   ')':'.#.....#.....#....#....#...#...#...',
+  'Ù':'.#.....#..#...##...##...##...#.###.',
 };
 const GLYPHS = {};
 for (const k in GLYPH_SRC) {
@@ -1679,7 +1680,7 @@ function updateBoss(dt) {
   }
 }
 
-function gameOver() { state = 'ascend'; ascT = 0; ascNote = 0; overTimer = 0; saveResume(level); ctrlPtr = {}; keyL = keyR = false; vibrate([60, 80, 60]); }
+function gameOver() { state = 'ascend'; ascImg = PERS['angelo-' + (1 + Math.floor(Math.random() * 6))]; ascT = 0; ascNote = 0; overTimer = 0; saveResume(level); ctrlPtr = {}; keyL = keyR = false; vibrate([60, 80, 60]); }
 function endAscend() { if (state !== 'ascend') return; state = 'over'; overTimer = 0; }
 
 // ---------- ripartenza dal livello raggiunto (per ogni difficoltà) ----------
@@ -2965,7 +2966,7 @@ function drawOverlay(time) {
     const t = introA;
     if (t < I_SWAP) {
       text('NUCLIO BLASTER', W / 2, H * 0.2, s * 2.2, '#ffe066');
-      text(t < I_WALK0 ? 'NUCLIO SALUTA SUA MOGLIE' : t < I_IGN ? 'NUCLIO SALE A BORDO' : 'PARTE PER LA SUA AVVENTURA!', W / 2, H * 0.2 + s * 3, s * 1.1, t < I_WALK0 ? '#ff8fb0' : t < I_IGN ? '#7CF5C4' : '#ff8fd8');
+      text(t < I_WALK0 ? 'NUCLIO SALUTA MONICA E NÙ' : t < I_IGN ? 'NUCLIO SALE A BORDO' : 'PARTE PER LA SUA AVVENTURA!', W / 2, H * 0.2 + s * 3, s * 1.1, t < I_WALK0 ? '#ff8fb0' : t < I_IGN ? '#7CF5C4' : '#ff8fd8');
     } else {
       text(sceneNameFor(level), W / 2, H * 0.2, s * 2.2, '#ffe066');
       text(`LIVELLO ${level}`, W / 2, H * 0.2 + s * 3, s * 1.1, '#7CF5C4');
@@ -3074,6 +3075,78 @@ const MOGLIE_C = { w: '#f4f4f4', s: '#f1c27d', e: '#222222', p: '#f08a8a', v: '#
 const CUORE = ['.rr.rr.', 'rhrrrrr', 'rrrrrrr', '.rrrrr.', '..rrr..', '...r...'];
 const CUORE_C = { r: '#ff3d6e', h: '#ffc2d1' };
 const mirror = rows => rows.map(r => [...r].reverse().join(''));
+// il cuore grande del bacio, col contorno scuro
+const CUORE_BIG = ['.kkk...kkk.', 'krrrk.krrrk', 'krhhrkrrrrk', 'krhrrrrrrrk', 'krrrrrrrrdk', '.krrrrrrdk.', '..krrrrdk..', '...krrdk...', '....kdk....', '.....k.....'];
+const CUORE_BIG_C = { k: '#1a162e', r: '#ff3d6e', h: '#ffc2d1', d: '#d42a5a' };
+// i personaggi disegnati (cartella personaggi/): Nuclio, Monica, il gattino Nù e i sei Nuclio-angelo
+const PERS = {};
+['nuclio', 'monica-sorride', 'monica-saluta', 'nu-seduto', 'nu-saluta', 'angelo-1', 'angelo-2', 'angelo-3', 'angelo-4', 'angelo-5', 'angelo-6']
+  .forEach(n => { const im = new Image(); im.src = `personaggi/${n}.webp`; PERS[n] = im; });
+const persOk = n => PERS[n] && PERS[n].complete && PERS[n].naturalWidth > 0;
+const persW = (n, h) => h * PERS[n].naturalWidth / PERS[n].naturalHeight;
+let ascImg = null;   // l'angelo scelto per questa partita
+// disegna un personaggio con i piedi in (x, bottom), alto h; rot lo inclina attorno ai piedi
+function drawPers(n, x, bottom, h, rot = 0, alpha = 1) {
+  const im = PERS[n], w = persW(n, h);
+  ctx.save(); ctx.globalAlpha = alpha; ctx.translate(x, bottom); if (rot) ctx.rotate(rot);
+  ctx.imageSmoothingEnabled = true; ctx.imageSmoothingQuality = 'high';
+  ctx.drawImage(im, -w / 2, -h, w, h); ctx.restore();
+}
+// la scena di casa con i personaggi nuovi: Nù seduto, Monica che bacia Nuclio, il cuore, i saluti
+function drawFamiglia(t, time, rx, y0, p, bottom) {
+  if (!['nuclio', 'monica-sorride', 'monica-saluta', 'nu-seduto', 'nu-saluta'].every(persOk)) return false;
+  const hN = p * 26, hM = p * 23, hG = p * 14, wN = persW('nuclio', hN), wM = persW('monica-sorride', hM);
+  const kiss = t > I_KISS0 && t < I_KISS1 ? ease(Math.min((t - I_KISS0) / 0.3, (I_KISS1 - t) / 0.3, 1)) : 0;
+  const mx = homeWifeX(), kissX = mx + wM * 0.56 + wN * 0.46 - kiss * wN * 0.08;
+  // quando Nuclio va verso il razzo, Monica e Nù salutano (la mano va su e giu')
+  const ciao = t > I_WALK0;
+  drawPers(ciao && Math.floor(time * 3.5 + 0.5) % 2 ? 'nu-saluta' : 'nu-seduto', mx - wM * 0.5 - hG * 0.3, bottom, hG);
+  drawPers(ciao && Math.floor(time * 3.5) % 2 ? 'monica-saluta' : 'monica-sorride', mx + kiss * wM * 0.06, bottom, hM, kiss * 0.1);
+  let nx = kissX;
+  if (t < I_JUMP1) {
+    const door = rx - p * 0.5, stop = rx - shipW() * 0.95;
+    let ny = bottom, k = 1, rot = -kiss * 0.12;
+    if (t >= I_WALK0 && t < I_WALK1) {
+      const u = (t - I_WALK0) / (I_WALK1 - I_WALK0); nx = lerp(kissX, stop, u);
+      ny = bottom - Math.abs(Math.sin(t * Math.PI * 4)) * p * 1.2; rot = Math.sin(t * Math.PI * 4) * 0.05;
+    } else if (t >= I_WALK1) {
+      const u = Math.min(1, (t - I_WALK1) / (I_JUMP1 - I_WALK1));
+      nx = lerp(stop, door, u); ny = lerp(bottom, y0 + 15 * p, u) - Math.sin(u * Math.PI) * p * 6; k = lerp(1, 0.25, u);
+    }
+    drawPers('nuclio', nx, ny, hN * k, rot);
+  }
+  // i nomi, all'inizio
+  if (t < I_HEART) {
+    const fs = Math.max(10, FS * 0.55), al = Math.min(1, (I_HEART - t) / 0.3);
+    ctx.globalAlpha = al;
+    text('NUCLIO', kissX, bottom - hN - 10, fs, '#ffffff'); text('MONICA', mx, bottom - hM - 10, fs, '#ffd0f0'); text('NÙ', mx - wM * 0.5 - hG * 0.3, bottom - hG - 10, fs, '#cfe6ff');
+    ctx.globalAlpha = 1;
+  }
+  // il cuore del bacio: spunta tra le due teste, batte e sale piano, con cuoricini e scintille attorno
+  if (t > I_HEART && t < I_WALK1) {
+    const a = t - I_HEART, life = I_WALK1 - I_HEART, alpha = Math.max(0, Math.min(1, a * 5, (life - a) / 0.6));
+    const pop = 1 + 0.4 * Math.sin(Math.min(1, a / 0.35) * Math.PI);   // spunta con un piccolo rimbalzo
+    const qh = p * 0.95 * pop * (1 + 0.08 * Math.sin(a * 11)) * Math.min(1, a * 6);
+    const hx = (mx + kissX) / 2, hy = bottom - hM * 1.02 - a * p * 4;
+    ctx.globalAlpha = alpha;
+    const g = ctx.createRadialGradient(hx, hy, 0, hx, hy, qh * 9);
+    g.addColorStop(0, 'rgba(255,170,200,0.55)'); g.addColorStop(1, 'rgba(255,170,200,0)');
+    ctx.fillStyle = g; ctx.beginPath(); ctx.arc(hx, hy, qh * 9, 0, 6.29); ctx.fill();
+    drawSprite(CUORE_BIG, CUORE_BIG_C, hx - qh * 5.5, hy - qh * 5, qh);
+    for (let i = 0; i < 4; i++) {
+      const k = (a * 0.6 + i / 4) % 1, side = i % 2 ? 1 : -1, q2 = p * 0.35 * (1 - k * 0.5);
+      ctx.globalAlpha = alpha * (1 - k);
+      drawSprite(CUORE, CUORE_C, hx + side * (qh * 7 + k * p * 6) - q2 * 3.5, hy - k * p * 10 - q2 * 3, q2);
+    }
+    for (let i = 0; i < 8; i++) {
+      const an = i / 8 * 6.28 + a * 2, r = qh * (7 + Math.sin(a * 6 + i) * 1.5), sz = Math.max(2, p * 0.5);
+      ctx.globalAlpha = alpha * (0.5 + 0.5 * Math.sin(a * 9 + i * 2));
+      ctx.fillStyle = i % 2 ? '#fff3b0' : '#ffffff'; ctx.fillRect(hx + Math.cos(an) * r - sz / 2, hy + Math.sin(an) * r * 0.8 - sz / 2, sz, sz);
+    }
+    ctx.globalAlpha = 1;
+  }
+  return true;
+}
 // tempi dell'intro (secondi)
 const I_KISS0 = 0.6, I_HEART = 1.1, I_KISS1 = 2.4, I_WALK0 = 2.6, I_WALK1 = 4.0, I_JUMP1 = 4.5,
       I_IGN = 4.7, I_UP0 = 5.2, I_TOP = 6.7, I_SWAP = 7.0, I_DOWN = 7.3, I_LAND = 9.1;
@@ -3208,6 +3281,7 @@ function drawIntro(time) {
       ctx.fillStyle = '#1a1a2e'; ctx.fillRect(Math.round(x0 + 5 * p), Math.round(y0 + 10 * p), Math.ceil(3 * p), Math.ceil(5 * p));
       ctx.fillStyle = '#ffe066'; ctx.fillRect(Math.round(x0 + 5 * p), Math.round(y0 + 10 * p), Math.ceil(3 * p), Math.ceil(p * 0.5));
     }
+    if (drawFamiglia(t, time, rx, y0, p, bottom)) {} else {
     const c = p * 1.5;   // nella scena di casa i personaggi sono piu' grandi
     // la moglie: si avvicina per il bacio, poi saluta con la mano
     const lean = t > I_KISS0 && t < I_KISS1 ? c * 0.9 * Math.min(1, (t - I_KISS0) / 0.3, (I_KISS1 - t) / 0.3) : 0;
@@ -3244,6 +3318,7 @@ function drawIntro(time) {
       ctx.globalAlpha = Math.max(0, alpha);
       drawSprite(CUORE, CUORE_C, hx - qh * 3.5, hy - qh * 3, qh);
       ctx.globalAlpha = 1;
+    }
     }
   }
   // passaggio dalla casa al primo livello mentre il razzo e' fuori schermo
@@ -3300,6 +3375,15 @@ function drawAngel(time) {
   const glow = ctx.createRadialGradient(x, y, 0, x, y, q * 18);
   glow.addColorStop(0, `rgba(255,240,190,${0.55 * a})`); glow.addColorStop(0.5, `rgba(255,210,120,${0.18 * a})`); glow.addColorStop(1, 'rgba(255,200,100,0)');
   ctx.fillStyle = glow; ctx.beginPath(); ctx.arc(x, y, q * 18, 0, 6.29); ctx.fill();
+  if (ascImg && ascImg.complete && ascImg.naturalWidth) {
+    // Nuclio-angelo disegnato, con ali e aureola: respira piano mentre sale
+    const h = q * 18 * (1 + 0.025 * Math.sin(time * 2.4)), w = h * ascImg.naturalWidth / ascImg.naturalHeight;
+    ctx.save(); ctx.globalAlpha = a; ctx.shadowColor = '#ffe9a8'; ctx.shadowBlur = q * 3;
+    ctx.imageSmoothingEnabled = true; ctx.imageSmoothingQuality = 'high';
+    ctx.drawImage(ascImg, x - w / 2, y - h * 0.55, w, h); ctx.restore();
+    angelSparks(x, y, q, a, time);
+    return;
+  }
   // ali (si aprono e poi battono piano)
   ctx.save(); ctx.shadowColor = '#ffe9a8'; ctx.shadowBlur = q * 4;
   const open = ease((ascT - 1.9) / 0.8);
@@ -3316,7 +3400,10 @@ function drawAngel(time) {
   ctx.strokeStyle = `rgba(255,220,90,${a})`; ctx.lineWidth = Math.max(2, q * 0.8);
   ctx.beginPath(); ctx.ellipse(x, y - q * 7.6, q * 3.4, q * 1.1, 0, 0, 6.29); ctx.stroke();
   ctx.restore();
-  // scia di scintille dorate
+  angelSparks(x, y, q, a, time);
+}
+// scia di scintille dorate sotto l'angelo
+function angelSparks(x, y, q, a, time) {
   for (let i = 0; i < 14; i++) {
     const k = ((time * 0.7 + i / 14) % 1), sx = x + Math.sin(i * 2.3 + time * 2) * q * (3 + k * 5), sy = y + q * 5 + k * q * 26;
     const sz = Math.max(2, q * 0.7 * (1 - k));
