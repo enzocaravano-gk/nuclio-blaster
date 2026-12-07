@@ -7,11 +7,11 @@ Gioca qui: https://enzocaravano-gk.github.io/nuclio-blaster/
 ## Come si gioca
 - All'inizio della partita c'è un'animazione: all'alba, davanti a casa, Monica (la moglie di Nuclio, capelli bianchi e vestito viola) e il gattino Nù vanno a salutarlo. Monica dà un bacio a Nuclio e tra loro spunta un grande cuore con cuoricini e scintille. Poi Nuclio sale sul razzo, Monica e Nù lo salutano con la mano e con la zampa, il razzo parte col rumore dei motori e atterra nel primo livello: inizia l'avventura. Dura circa 9 secondi e toccando lo schermo la si salta.
 - La navicella è un razzo in pixel-art, come quello dello sfondo della Luna.
-- La navicella sta in basso e si muove solo a destra e a sinistra. Al computer spara da sola, sul telefono si spara col pulsante FUOCO.
+- La navicella sta in basso e si muove solo a destra e a sinistra. Si spara tenendo premuto: al computer la barra spaziatrice (o la freccia su, o il tasto del mouse), sul telefono il pulsante FUOCO.
 - **Telefono e iPad:** sotto il gioco c'è un pannello con ◀ ▶ e un grosso pulsante FUOCO, da tenere premuto per sparare. Nel bonus FUOCO spara un colpo alla volta.
 - **Comandi invertiti:** nel menu e in pausa il pulsante "FUOCO A DESTRA / FUOCO A SINISTRA" sposta FUOCO a sinistra e le frecce a destra, per chi si trova meglio così. La scelta resta salvata.
 - **Viaggio tra i livelli:** alla fine di ogni livello il razzo decolla col rumore dei motori e sparisce in alto; compare lo sfondo del livello dopo e il razzo scende frenando fino a terra. Appena atterra iniziano a cadere le sfere. Dura circa 4 secondi e si salta toccando lo schermo.
-- **Computer:** usa il mouse oppure le frecce (o A e D). Col tasto V, nel menu o in pausa, scegli la velocità con la tastiera: lenta, media o veloce. Esc o P mettono in pausa.
+- **Computer:** usa il mouse oppure le frecce (o A e D) per muoverti, e tieni premuto spazio (o la freccia su, o il clic) per sparare. Col tasto V, nel menu o in pausa, scegli la velocità con la tastiera: lenta, media o veloce. Esc o P mettono in pausa.
 - Le sfere che toccano terra riempiono la fila: quando è piena la partita finisce.
 - Se una sfera colpisce la navicella perdi uno dei **3 scudi**, poi hai 2 secondi di invulnerabilità. I razzi rimasti si vedono piccoli sotto il punteggio.
 - Spicchi di pizza, pacchi, sferette e potenziamenti si possono anche **raccogliere** passandoci sotto.

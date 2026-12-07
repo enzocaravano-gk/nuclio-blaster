@@ -834,7 +834,7 @@ function loseRapid(why) {
   tone(520, 0.12, 'square', 0.05); tone(330, 0.2, 'square', 0.05, 0.1);
 }
 let ship = { x: 0, tx: null, v: 0, lives: SHIP_LIVES, inv: 0, fireT: 0 }, bullets = [];
-let keyL = false, keyR = false;
+let keyL = false, keyR = false, keyF = false, mouseF = false;   // keyF/mouseF: sul computer si spara tenendo premuto spazio o il tasto del mouse
 const shipW = () => clamp(BIG_R * 1.6, 50, 80);
 const shipH = () => shipW() * 17 / 13;          // il razzo è più alto che largo
 const shipBottom = () => groundY() - 8;
@@ -1501,7 +1501,7 @@ function nextLevel(msg) {
   for (const b of balls) burst(b.x, b.y, b.color, 8, 160);
   balls = []; queued = []; bullets = []; arcs = [];
   travel = { t: 0, msg, from: sceneNameFor(level), to: sceneNameFor(level + 1), x0: ship.x, switched: false, eng: engineStart() };
-  state = 'travel'; ctrlPtr = {}; keyL = keyR = false; ship.tx = null; banner = null;
+  state = 'travel'; ctrlPtr = {}; keyL = keyR = keyF = mouseF = false; ship.tx = null; banner = null;
 }
 function levelUp(msg) {
   level++; sub = 1; cleared = 0; spawnTimer = 1.5; waveT = 0;
@@ -1680,7 +1680,7 @@ function updateBoss(dt) {
   }
 }
 
-function gameOver() { state = 'ascend'; ascImg = PERS['angelo-' + (1 + Math.floor(Math.random() * 6))]; ascT = 0; ascNote = 0; overTimer = 0; saveResume(level); ctrlPtr = {}; keyL = keyR = false; vibrate([60, 80, 60]); }
+function gameOver() { state = 'ascend'; ascImg = PERS['angelo-' + (1 + Math.floor(Math.random() * 6))]; ascT = 0; ascNote = 0; overTimer = 0; saveResume(level); ctrlPtr = {}; keyL = keyR = keyF = mouseF = false; vibrate([60, 80, 60]); }
 function endAscend() { if (state !== 'ascend') return; state = 'over'; overTimer = 0; }
 
 // ---------- ripartenza dal livello raggiunto (per ogni difficoltà) ----------
@@ -1763,6 +1763,8 @@ canvas.addEventListener('pointerdown', e => {
     if (z === 'F') ship.fireT = 0;               // il primo colpo parte subito
     return;
   }
+  // col mouse: il razzo va dove punti e spara finché tieni premuto il tasto
+  if (e.pointerType === 'mouse') { ship.tx = clampShip(p.x); if (mode !== 'bonus') { mouseF = true; ship.fireT = 0; } }
 });
 // pulsanti: quale dito tiene premuto cosa ('L', 'R', 'F')
 let ctrlPtr = {};
@@ -1782,7 +1784,7 @@ function ctrlRects() {
   return { top, L: { x: W * 0.11, y: cy, s: bs }, R: { x: W * 0.34, y: cy, s: bs }, F: { x: W - fx, y: cy, r: bs * 0.56 } };
 }
 // alla ripresa si azzera tutto ciò che riguarda i comandi, così niente resta "incastrato"
-function resumePlay() { state = 'play'; ship.tx = null; keyL = keyR = false; ctrlPtr = {}; }
+function resumePlay() { state = 'play'; ship.tx = null; keyL = keyR = keyF = mouseF = false; ctrlPtr = {}; }
 canvas.addEventListener('pointermove', e => {
   if (state !== 'play') return;
   const p = pt(e);
@@ -1793,7 +1795,7 @@ canvas.addEventListener('pointermove', e => {
 const endDrag = e => { delete ctrlPtr[e.pointerId]; };
 addEventListener('pointercancel', endDrag);
 canvas.addEventListener('pointerup', e => {
-  endDrag(e);
+  endDrag(e); mouseF = false;
   if (state === 'photo') return;
   if (ignoreUp) { ignoreUp = false; return; }
   if (state === 'play') { if (mode === 'bonus' && e.pointerType === 'mouse') fire(); return; }   // bonus col mouse: clic = un colpo
@@ -1808,9 +1810,9 @@ canvas.addEventListener('pointerup', e => {
   else if (state === 'over') handleKey('Enter');
   else if (state === 'initials') { if (initials.length === 3) handleKey('Enter'); else openKeyboard(); }
 });
-addEventListener('pointerup', e => { if (e.target !== canvas) endDrag(e); });
-addEventListener('visibilitychange', () => { if (document.hidden && state === 'travel') endTravel(); if (document.hidden && state === 'intro') endIntro(); if (document.hidden && fotoStream) stopCam(); if (document.hidden && state === 'play') state = 'pause'; keyL = keyR = false; ctrlPtr = {}; });
-addEventListener('blur', () => { keyL = keyR = false; ctrlPtr = {}; });
+addEventListener('pointerup', e => { mouseF = false; if (e.target !== canvas) endDrag(e); });
+addEventListener('visibilitychange', () => { if (document.hidden && state === 'travel') endTravel(); if (document.hidden && state === 'intro') endIntro(); if (document.hidden && fotoStream) stopCam(); if (document.hidden && state === 'play') state = 'pause'; keyL = keyR = keyF = mouseF = false; ctrlPtr = {}; });
+addEventListener('blur', () => { keyL = keyR = keyF = mouseF = false; ctrlPtr = {}; });
 // velocità del razzo con la tastiera: si sceglie col tasto V (nel menu o in pausa) e resta salvata
 const KEY_SPEEDS = [{ name: 'LENTA', k: 0.42 }, { name: 'MEDIA', k: 0.7 }, { name: 'VELOCE', k: 1.0 }];
 const KEYSPEED_KEY = HS_KEY + '_velocita_tastiera';
@@ -1820,7 +1822,8 @@ const keySpeed = () => KEY_SPEEDS[keySpeedIdx];
 function cycleKeySpeed() { keySpeedIdx = (keySpeedIdx + 1) % KEY_SPEEDS.length; try { localStorage.setItem(KEYSPEED_KEY, String(keySpeedIdx)); } catch (e) {} sfx.key(); }
 // frecce e A/D: tenute premute muovono la navicella
 const LEFT_KEYS = ['ArrowLeft', 'a', 'A'], RIGHT_KEYS = ['ArrowRight', 'd', 'D'];
-addEventListener('keyup', e => { if (LEFT_KEYS.includes(e.key)) keyL = false; if (RIGHT_KEYS.includes(e.key)) keyR = false; });
+const FIRE_KEYS = [' ', 'ArrowUp', 'Enter', 'w', 'W'];
+addEventListener('keyup', e => { if (LEFT_KEYS.includes(e.key)) keyL = false; if (RIGHT_KEYS.includes(e.key)) keyR = false; if (FIRE_KEYS.includes(e.key)) keyF = false; });
 
 // ---------- Tastiera (computer) e iniziali ----------
 function handleKey(k) {
@@ -1867,7 +1870,10 @@ function handleKey(k) {
   if (state === 'play') {
     if (LEFT_KEYS.includes(k)) { keyL = true; ship.tx = null; }
     else if (RIGHT_KEYS.includes(k)) { keyR = true; ship.tx = null; }
-    else if (k === ' ' || k === 'ArrowUp' || k === 'Enter') { if (mode === 'bonus') fire(); }   // nel bonus si spara un colpo alla volta
+    else if (FIRE_KEYS.includes(k)) {
+      if (mode === 'bonus') fire();                    // nel bonus si spara un colpo alla volta
+      else { if (!keyF) ship.fireT = 0; keyF = true; } // altrimenti si spara finché il tasto resta premuto
+    }
     else if (k === 'Escape' || k === 'p' || k === 'P') state = 'pause';
   }
 }
@@ -2051,7 +2057,7 @@ function updateShip(dt) {
   ship.x = clampShip(ship.x);
   ship.v = dt > 0 ? (ship.x - prev) / dt : 0;
   // fuoco: automatico, oppure finché si tiene premuto FUOCO coi pulsanti (nel bonus un colpo alla volta)
-  if (mode === 'normal' && (!BTN() || btnHeld('F'))) { if ((ship.fireT -= dt) <= 0) { ship.fireT = fireGap(); fire(); } }
+  if (mode === 'normal' && (BTN() ? btnHeld('F') : keyF || mouseF)) { if ((ship.fireT -= dt) <= 0) { ship.fireT = fireGap(); fire(); } }
   // i colpi salgono; ognuno prende la prima cosa che incontra
   for (const u of [...bullets]) {
     const y0 = u.y;
@@ -2921,7 +2927,7 @@ function drawOverlay(time) {
     if (!tightUI()) drawShipSprite(W / 2, H * 0.1 + s * 9.3, s * 0.17);
     text('NUCLIO E IL SUO RAZZO CONTRO LA PIOGGIA DI SFERE', W / 2, H * 0.1 + s * 7.8 + (tightUI() ? 0 : s * 2.2), s * 0.75, '#ff8fd8');
     const y = H * 0.1 + s * 10 + (tightUI() ? 0 : s * 2.2);
-    text(BTN() ? 'FRECCE PER MUOVERTI, TIENI PREMUTO FUOCO' : 'MOUSE O FRECCE: IL RAZZO SPARA DA SOLO', W / 2, y, s * 0.75, '#fff');
+    text(BTN() ? 'FRECCE PER MUOVERTI, TIENI PREMUTO FUOCO' : 'FRECCE O MOUSE, TIENI PREMUTO SPAZIO O CLIC', W / 2, y, s * 0.75, '#fff');
     text(`SE TI COLPISCONO PERDI UNO SCUDO (NE HAI ${SHIP_LIVES})`, W / 2, y + s * 1.8, s * 0.75, '#fff');
     text('SE LA FILA A TERRA SI RIEMPIE, HAI PERSO', W / 2, y + s * 3.6, s * 0.75, '#ff8a8a');
     const by = y + s * 7.5, r0 = Math.min(BIG_R, W / 12);
