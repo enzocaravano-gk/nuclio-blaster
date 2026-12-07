@@ -64,24 +64,14 @@ const SUBLEVELS = 4;
 const POINTS = [5, 10, 15];          // grande, media, piccola
 const MINI_POINTS = 15;              // sferette nate da una sfera speciale
 const SPECIAL_POINTS = 10;
-const BONUS_POINTS = 20;
-const BONUS_PERFECT = 300;
-const BONUS_WRONG_POINTS = 10;         // punti tolti se tocchi la sfera sbagliata nel bonus
-const BONUS_WRONG_PENALTY = 2;       // secondi tolti se tocchi la sfera sbagliata nel bonus
+const METEOR_SEC_POINTS = 10;        // bonus meteore: punti per ogni secondo resistito
+const BONUS_PERFECT = 300;           // bonus meteore: premio se arrivi alla fine senza essere colpito
 
 const qs = new URLSearchParams(location.search);
 const TOUCH = qs.has('touch') ? qs.get('touch') !== '0'
             : (navigator.maxTouchPoints > 0 || 'ontouchstart' in window || matchMedia('(pointer: coarse)').matches);
 
 const BALL_COLORS = ['#ff4d6d', '#ffb703', '#06d6a0', '#4cc9f0', '#9b5de5', '#f15bb5', '#ff7b00', '#80ed99'];
-
-// ---------- 20 tra animali e oggetti del livello bonus ----------
-const BONUS_ITEMS = [
-  ['🐶', 'CANE'], ['🐱', 'GATTO'], ['🐰', 'CONIGLIO'], ['🦊', 'VOLPE'], ['🐻', 'ORSO'],
-  ['🐼', 'PANDA'], ['🐸', 'RANA'], ['🐵', 'SCIMMIA'], ['🐧', 'PINGUINO'], ['🦁', 'LEONE'],
-  ['✂️', 'FORBICI'], ['🔑', 'CHIAVE'], ['☂️', 'OMBRELLO'], ['💡', 'LAMPADINA'], ['⚽', 'PALLONE'],
-  ['🎸', 'CHITARRA'], ['🎁', 'REGALO'], ['⏰', 'SVEGLIA'], ['📷', 'FOTOCAMERA'], ['🚲', 'BICI'],
-];
 
 // ---------- Temi di sfondo (città): 4 sottolivelli + bonus ----------
 const THEMES = [
@@ -226,7 +216,7 @@ function resize() {
   HUD_H = (COMPACT || H < 620) ? 36 : 96;
   if (oldW && typeof balls !== 'undefined') {
     const kx = W / oldW, ky = (H - GROUND_H) / oldGround;
-    for (const b of balls) { b.x *= kx; b.y *= ky; b.vy *= ky; if (b.g) b.g *= ky; b.vx = (b.vx || 0) * kx; b.r = b.kind === 'ball' ? radiusFor(b.size) : b.kind === 'mini' ? miniR() : b.kind === 'power' ? BIG_R * 0.85 : b.kind === 'skull' ? BIG_R * 0.8 : b.kind === 'pack' ? miniR() * 1.3 : b.kind === 'cam' ? BIG_R * 0.85 : bubbleR(); }
+    for (const b of balls) { b.x *= kx; b.y *= ky; b.vy *= ky; if (b.g) b.g *= ky; b.vx = (b.vx || 0) * kx; b.r = b.kind === 'ball' ? radiusFor(b.size) : b.kind === 'mini' ? miniR() : b.kind === 'power' ? BIG_R * 0.85 : b.kind === 'skull' ? BIG_R * 0.8 : b.kind === 'pack' ? miniR() * 1.3 : b.kind === 'cam' ? BIG_R * 0.85 : b.kind === 'meteor' ? b.r * Math.min(kx, ky) : bubbleR(); }
   }
 }
 addEventListener('resize', () => { resize(); if (typeof ship !== 'undefined') { ship.x = clampShip(ship.x); ship.tx = null; } });
@@ -523,7 +513,7 @@ const BRANI = [
     }
   },
   {
-    id: 'bonus', nome: 'Bonus: la giostra', lv: 'tiro a segno', root: 'C3',
+    id: 'bonus', nome: 'Bonus: la giostra', lv: 'pioggia di meteore', root: 'C3',
     desc: 'Motivetto da giostra della fiera, con l\'organetto e i piatti: allegro e un po\' frenetico.',
     step: 0.1,
     righe: {
@@ -1217,15 +1207,6 @@ function updateArcs(dt) {
   }
 }
 function miniLife() { return Math.max(1.8, 3.2 - (level - 1) * 0.25); }
-function bonusTimeNext() { bonusCount++; const t = bonusTime(); bonusCount--; return t; }
-// BONUS "TIRO A SEGNO": le 20 sfere scorrono in UNA fila sola, come alla giostra della fiera,
-// così nessuna copre l'altra. Quella da colpire è sempre tra quelle sullo schermo; ne vanno prese BONUS_GOAL.
-// durata secondo la difficoltà: Principiante 35 s, Intermedio 30 s, Master 25 s
-const BONUS_GOAL = 12;
-function bonusTime() { return [35, 30, 25][diffIdx] || 35; }
-// velocità della fila (in sfere al secondo): cresce un po' a ogni bonus e con la difficoltà
-function beltSpeed() { return (0.55 + 0.12 * Math.min(4, bonusCount - 1)) * ([0.85, 1, 1.15][diffIdx] || 1); }
-
 function newGame(startLv) {
   if (travel) engineStop(travel.eng);
   travel = null;
@@ -1426,10 +1407,19 @@ function nextSub() {
   sfx.level();
 }
 
-// ---------- Livello bonus: trova la sfera giusta ----------
-function shuffle(a) { a = a.slice(); for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; }
-function bonusArea() { return { top: bonusBox().y + bonusBox().h + 6, bottom: shipTop() - 14 }; }
-function bonusBox() { const h = H < 480 ? 48 : COMPACT ? 62 : 80, w = Math.min(380, W - 16); return { x: W / 2 - w / 2, y: HUD_H + 6, w, h }; }
+// ---------- Livello bonus: PIOGGIA DI METEORE ----------
+// Cadono meteore nere con la scia di fuoco, di tre misure e a velocità diverse. Non si spara: si schivano.
+// Chi resiste METEOR_TIME secondi senza farsi colpire prende il premio pieno. Se una meteora colpisce il razzo
+// non si perde lo scudo, ma il bonus finisce e si prendono i punti dei secondi resistiti.
+// Ogni meteora si annuncia con un segnale rosso in alto e all'altezza del razzo resta sempre un varco libero.
+const METEOR_TIME = 20, METEOR_WARN = 0.55;
+function bonusBox() { const h = H < 480 ? 40 : COMPACT ? 46 : 56, w = Math.min(380, W - 104); return { x: W / 2 - w / 2, y: HUD_H + 6, w, h }; }   // lascia posto al pulsante pausa
+const meteorTop = () => bonusBox().y + bonusBox().h + 4;
+// forza della pioggia: cresce a ogni bonus e con la difficoltà
+const meteorK = () => (1 + 0.1 * Math.min(4, bonusCount - 1)) * ([0.85, 1, 1.15][diffIdx] || 1);
+// meteore al secondo: parte leggera e cresce; negli ultimi 3 secondi arriva il rovescio finale
+function meteorRate(el) { const base = 1.1 + el * 0.11; return (el > METEOR_TIME - 3 ? base * 1.45 : base) * meteorK(); }
+const meteorSecs = () => Math.floor(bonus.total - bonus.time);
 
 // schermata di avviso: livello completato, sta per arrivare il bonus. Si parte toccando lo schermo
 let introT = 0;
@@ -1442,60 +1432,74 @@ function bonusIntro() {
 }
 function goBonus() { if (introT < 0.8) return; state = 'play'; startBonus(); }   // breve attesa: evita di partire per sbaglio mentre si tocca
 function startBonus() {
-  landed.forEach((l, i) => { const p = landedPos(i); burst(p.x, p.y, l.color, 8, 160); });
-  balls.forEach(b => burst(b.x, b.y, b.color, 8, 160));
-  landed = []; balls = []; queued = [];
-  mode = 'bonus'; bonusCount++;
-  const r = bubbleR();
-  shuffle(BONUS_ITEMS.map((_, i) => i)).forEach((id, slot) => {
-    const [emoji, name] = BONUS_ITEMS[id];
-    balls.push({ kind: 'bubble', id, emoji, name, r, slot, hang: (slot * 0.618 + Math.random() * 0.35) % 1, x: -999, y: 0, vx: 0, vy: 0, phase: R(0, 6.28), hit: 0, color: '#ffffff' });
-  });
-  bonus = { target: -1, total: bonusTime(), time: bonusTime(), found: 0, flash: 0, off: 0, dir: bonusCount % 2 ? 1 : -1 };
-  placeBelt(0); pickTarget();
-  banner = { text: 'LIVELLO BONUS!', sub: 'TIRO A SEGNO: COLPISCI LA SFERA GIUSTA', t: 2.6 };
+  landed = []; balls = []; queued = []; bullets = [];
+  mode = 'bonus'; bonusCount++; keyF = mouseF = false;
+  bonus = { total: METEOR_TIME, time: METEOR_TIME, acc: 1.4, flash: 0, over: 0, hit: false };
+  banner = { text: 'LIVELLO BONUS!', sub: 'SCHIVA LE METEORE!', t: 2.2 };
   sfx.level();
 }
-const bonusTarget = () => BONUS_ITEMS[bonus.target] || ['', ''];
-// la fila: distanza tra le sfere, lunghezza del giro, altezza
-// se c'è poco spazio in altezza (telefono in orizzontale) le sfere si rimpiccioliscono un po'
-const beltFree = () => { const a = bonusArea(); return a.bottom + 8 - a.top - 16; };
-const beltR = () => Math.min(bubbleR(), Math.max(16, beltFree() / 2));
-const beltGap = () => beltR() * 2.6;
-// le sfere pendono da fili di lunghezza diversa: la fila non è una riga dritta e bisogna cercarle
-const beltHang = () => Math.min(Math.max(0, beltFree() - 2 * beltR()), beltR() * 3.2);
-const beltY = () => bonusArea().top + 16 + beltR() + beltHang() / 2;
-const railY = () => bonusArea().top + 4;
-function placeBelt(dt) {
-  const gap = beltGap(), L = BONUS_ITEMS.length * gap, y0 = beltY();
-  bonus.off = ((bonus.off + bonus.dir * beltSpeed() * gap * dt) % L + L) % L;
-  for (const b of balls) {
-    b.r = beltR();
-    b.x = ((b.slot * gap + bonus.off) % L) - gap;           // da -gap a L-gap: esce da un lato e rientra dall'altro
-    b.y = y0 + (b.hang - 0.5) * beltHang() + Math.sin(b.phase) * b.r * 0.12;
+// il varco più largo (per il centro del razzo) che resta libero tra le meteore che arrivano insieme
+function freeGap(blocks) {
+  const lo = shipW() / 2, hi = W - shipW() / 2;
+  blocks.sort((a, b) => a[0] - b[0]);
+  let best = 0, cur = lo;
+  for (const [a, b] of blocks) { if (a > cur) best = Math.max(best, Math.min(a, hi) - cur); cur = Math.max(cur, b); if (cur >= hi) break; }
+  if (cur < hi) best = Math.max(best, hi - cur);
+  return best;
+}
+function spawnMeteor() {
+  const el = bonus.total - bonus.time, K = meteorK(), top = meteorTop(), sy = shipTop() + shipH() * 0.5, hw = shipW() / 2;
+  const sz = Math.random() < 0.4 ? 0 : Math.random() < 0.6 ? 1 : 2;
+  const r = BIG_R * [0.32, 0.45, 0.62][sz];
+  const vy = (groundY() - top) / (R(1.25, 2.1) * [0.85, 1, 1.12][sz] / Math.sqrt(K));
+  const t1 = (sy - top) / vy, ta = el + METEOR_WARN + t1;      // quando arriva all'altezza del razzo
+  const near = balls.filter(m => m.kind === 'meteor' && Math.abs(m.ta - ta) < 0.45);
+  for (let k = 0; k < 8; k++) {
+    const xs = R(r, W - r);                                    // dove passa all'altezza del razzo
+    const blocks = near.map(m => [m.xs - m.r - hw, m.xs + m.r + hw]);
+    blocks.push([xs - r - hw, xs + r + hw]);
+    if (freeGap(blocks) < shipW() * 0.4) continue;
+    let vx = R(-0.16, 0.16) * vy, x0 = xs - vx * t1;            // alcune cadono un po' di traverso
+    if (x0 < r || x0 > W - r) { x0 = clamp(x0, r, W - r); vx = (xs - x0) / t1; }
+    balls.push({ kind: 'meteor', x: x0, y: top - r, r, vx, vy, warn: METEOR_WARN, ta, xs, phase: R(0, 6.28), color: '#ff7b00' });
+    return;
   }
 }
-// quanto resterà ancora sullo schermo una sfera (in secondi)
-function beltStay(b) { const v = beltSpeed() * beltGap(); return bonus.dir > 0 ? (W - b.r - b.x) / v : (b.x - b.r) / v; }
-// la prossima da colpire: una a caso tra quelle sullo schermo che non stanno per uscire,
-// lontana dall'ultima colpita, così non si segue la fila ma bisogna cercarla
-function pickTarget() {
-  const vis = balls.filter(b => b.x > b.r && b.x < W - b.r && beltStay(b) > 1.4);
-  const far = vis.filter(b => bonus.lastX == null || Math.abs(b.x - bonus.lastX) > beltGap() * 2.5);
-  const ok = far.length ? far : vis;
-  if (ok.length) { bonus.target = ok[Math.floor(Math.random() * ok.length)].id; return; }
-  // nessuna adatta: quella che entra per prima
-  const L = BONUS_ITEMS.length * beltGap();
-  const wait = b => bonus.dir > 0 ? ((b.r - b.x) % L + L) % L : ((b.x - (W - b.r)) % L + L) % L;
-  bonus.target = balls.reduce((m, b) => (!m || wait(b) < wait(m)) ? b : m, null).id;
+function updateBonus(dt) {
+  bonus.flash = Math.max(0, bonus.flash - dt);
+  if (bonus.over > 0) { bonus.over -= dt; moveMeteors(dt, false); if (bonus.over <= 0) endBonus(); return; }
+  bonus.time -= dt;
+  if (bonus.time <= 0) { bonus.time = 0; endBonus(); return; }
+  // nell'ultimo secondo e mezzo niente meteore nuove: arriverebbero a bonus finito
+  if (bonus.time > 1.5) { bonus.acc -= dt * meteorRate(bonus.total - bonus.time); while (bonus.acc <= 0) { bonus.acc += 1; spawnMeteor(); } }
+  moveMeteors(dt, true);
 }
-
+function moveMeteors(dt, canHit) {
+  const gy = groundY(), top = shipTop(), hw = shipW() / 2;
+  for (const m of [...balls]) {
+    if (m.kind !== 'meteor') continue;
+    if (m.warn > 0) { m.warn -= dt; continue; }
+    m.x += m.vx * dt; m.y += m.vy * dt; m.phase += dt * 20;
+    if (m.y + m.r >= gy) { balls.splice(balls.indexOf(m), 1); burst(m.x, gy - 4, '#ff7b00', 8, 160); burst(m.x, gy - 4, '#2a2a33', 5, 120); continue; }
+    // colpo solo se la meteora tocca davvero il razzo (non per un pelo)
+    if (canHit && Math.abs(m.x - ship.x) < hw * 0.55 + m.r * 0.7 && m.y + m.r * 0.7 > top + shipH() * 0.2 && m.y - m.r * 0.7 < shipBottom()) { meteorHit(m); return; }
+  }
+}
+function meteorHit(m) {
+  balls.splice(balls.indexOf(m), 1);
+  burst(m.x, m.y, '#ff7b00', 22, 260); burst(ship.x, shipTop() + shipH() / 2, '#ffffff', 16, 200);
+  redT = 0.4; shake = Math.max(shake, 14); ship.inv = 1.4; bonus.flash = 0.6; bonus.over = 1.4; bonus.hit = true;
+  sfx.hurt();
+  floaters.push({ x: W / 2, y: H * 0.42, text: 'COLPITO!', t: 1.4, color: '#ff5050' });
+}
 function endBonus() {
-  for (const b of balls) burst(b.x, b.y, '#dddddd', 8, 140);
+  for (const m of balls) burst(m.x, m.y, '#ff9d00', 8, 140);
   balls = [];
-  const found = bonus.found;
-  let msg = `TROVATE ${found}/${BONUS_GOAL}`;
-  if (found === BONUS_GOAL) { score += withDiff(BONUS_PERFECT); scorePop = 1; msg = `PERFETTO! +${withDiff(BONUS_PERFECT)}`; }
+  const secs = bonus.hit ? meteorSecs() : bonus.total, pts = withDiff(METEOR_SEC_POINTS) * secs;
+  let msg;
+  if (!bonus.hit) { const tot = pts + withDiff(BONUS_PERFECT); score += tot; msg = `PERFETTO! +${tot}`; }
+  else { score += pts; msg = `RESISTITO ${secs} S: +${pts}`; }
+  scorePop = 1;
   mode = 'normal'; bonus = null;
   nextLevel(msg);
 }
@@ -1708,24 +1712,6 @@ function ballAt(x, y, pad) {
 
 // cosa succede quando un colpo (o la navicella stessa) prende qualcosa
 function hitBall(b, byShip = false) {
-  if (mode === 'bonus') {
-    if (b.id === bonus.target) {
-      balls.splice(balls.indexOf(b), 1);
-      score += withDiff(BONUS_POINTS); scorePop = 1; bonus.found++;
-      burst(b.x, b.y, '#ffe066', 24);
-      floaters.push({ x: b.x, y: b.y, text: '+' + withDiff(BONUS_POINTS), t: 1, color: '#ffe066' });
-      sfx.found();
-      bonus.lastX = b.x;
-      if (bonus.found >= BONUS_GOAL) endBonus(); else pickTarget();
-    } else {
-      b.hit = 0.3; bonus.time = Math.max(0, bonus.time - BONUS_WRONG_PENALTY); bonus.flash = 0.4;
-      const lost = Math.min(score, withDiff(BONUS_WRONG_POINTS));
-      score -= lost; displayScore = Math.min(displayScore, score);
-      floaters.push({ x: b.x, y: b.y, text: `-${BONUS_WRONG_PENALTY}S -${lost}`, t: 0.9, color: '#ff5050' });
-      sfx.wrong(); shake = Math.max(shake, 4);
-    }
-    return;
-  }
   if (b.kind === 'power') { usePower(b); return; }
   if (b.kind === 'skull') { skullHit(b); return; }
   if (b.kind === 'cam') { startFoto(b); return; }
@@ -1735,10 +1721,11 @@ function hitBall(b, byShip = false) {
 
 // spara: un colpo dritto, o tre a ventaglio col colpo triplo
 function fire() {
+  if (mode === 'bonus') return;                       // nel bonus meteore non si spara
   const y = shipTop() + 4, v = bulletV();
   const angles = (tripleT > 0 && mode === 'normal') ? [-0.2, 0, 0.2] : [0];
   for (const a of angles) bullets.push({ x: ship.x, y, vx: Math.sin(a) * v, vy: -Math.cos(a) * v });
-  if (mode === 'bonus' || BTN()) sfx.shot();      // coi pulsanti e nel bonus si sente lo sparo; col fuoco automatico no
+  if (BTN()) sfx.shot();      // coi pulsanti si sente lo sparo
 }
 
 // ---------- Tocco / mouse ----------
@@ -1763,7 +1750,6 @@ canvas.addEventListener('pointerdown', e => {
     if (p.y < H - ctrlH() - 10) return;          // con i pulsanti si comanda solo dal pannello
     const z = ctrlZone(p.x); if (!z) return;
     ctrlPtr[e.pointerId] = z;
-    if (z === 'F' && mode === 'bonus') fire();   // nel bonus un colpo per ogni pressione
     if (z === 'F') ship.fireT = 0;               // il primo colpo parte subito
     return;
   }
@@ -1802,7 +1788,7 @@ canvas.addEventListener('pointerup', e => {
   endDrag(e); mouseF = false;
   if (state === 'photo') return;
   if (ignoreUp) { ignoreUp = false; return; }
-  if (state === 'play') { if (mode === 'bonus' && e.pointerType === 'mouse') fire(); return; }   // bonus col mouse: clic = un colpo
+  if (state === 'play') return;
   if (state === 'title') { const r1 = canvas.getBoundingClientRect(), di = diffAt(e.clientX - r1.left, e.clientY - r1.top); if (di >= 0) { setDiff(di); return; } if (TOUCH && onMus(e.clientX - r1.left, e.clientY - r1.top)) { toggleMusic(); return; } if (TOUCH && onSwap(e.clientX - r1.left, e.clientY - r1.top)) { toggleSwap(); return; } }
   if (state === 'intro') { if (introA > 0.3) endIntro(); return; }
   if (state === 'pause') resumePlay();
@@ -1875,8 +1861,7 @@ function handleKey(k) {
     if (LEFT_KEYS.includes(k)) { keyL = true; ship.tx = null; }
     else if (RIGHT_KEYS.includes(k)) { keyR = true; ship.tx = null; }
     else if (FIRE_KEYS.includes(k)) {
-      if (mode === 'bonus') fire();                    // nel bonus si spara un colpo alla volta
-      else { if (!keyF) ship.fireT = 0; keyF = true; } // altrimenti si spara finché il tasto resta premuto
+      if (mode !== 'bonus') { if (!keyF) ship.fireT = 0; keyF = true; } // si spara finché il tasto resta premuto (nel bonus no)
     }
     else if (k === 'Escape' || k === 'p' || k === 'P') state = 'pause';
   }
@@ -1955,16 +1940,7 @@ function update(dt) {
   const gy = groundY();
   updateShip(dt);
   if (state !== 'play') return;
-  if (mode === 'bonus') {
-    bonus.time -= dt; bonus.flash = Math.max(0, bonus.flash - dt);
-    for (const b of balls) { if (b.hit > 0) b.hit -= dt; b.phase += dt * 2.5; }
-    placeBelt(dt);
-    // se quella da colpire esce dallo schermo se ne sceglie un'altra
-    const tb = balls.find(b => b.id === bonus.target);
-    if (!tb || tb.x < -tb.r || tb.x > W + tb.r) pickTarget();
-    if (bonus.time <= 0) endBonus();
-    return;
-  }
+  if (mode === 'bonus') { updateBonus(dt); return; }
 
   // clessidra: per qualche secondo tutto il gioco rallenta (passaggio morbido); il suo timer e quello della spada vanno a tempo vero
   const realDt = dt;
@@ -2587,18 +2563,7 @@ function drawBall(b, time) {
   if (b.hit > 0) x += Math.sin(b.hit * 80) * 4;
   const y = b.y, r = b.r;
   ctx.save();
-  if (b.kind === 'bubble') {
-    // bolla di sapone con dentro animale/oggetto
-    const g = ctx.createRadialGradient(x - r * 0.3, y - r * 0.3, r * 0.1, x, y, r);
-    g.addColorStop(0, 'rgba(255,255,255,0.75)'); g.addColorStop(0.7, 'rgba(255,255,255,0.35)'); g.addColorStop(1, 'rgba(180,220,255,0.55)');
-    ctx.fillStyle = g; ctx.beginPath(); ctx.arc(x, y, r, 0, 6.28); ctx.fill();
-    ctx.lineWidth = 3; ctx.strokeStyle = `hsl(${(time * 60 + b.id * 18) % 360},90%,65%)`; ctx.stroke();
-    ctx.font = `${Math.round(r * 1.1)}px ${EMOJI_FONT}`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-    ctx.translate(x, y + r * 0.05); ctx.rotate(Math.sin(b.phase) * 0.2);
-    ctx.fillStyle = '#000'; ctx.fillText(b.emoji, 0, 0);
-    ctx.restore();
-    return;
-  }
+  if (b.kind === 'meteor') { drawMeteor(b, time); ctx.restore(); return; }
   if (b.kind === 'cam') {
     const pulse = 1 + 0.06 * Math.sin(time * 6);
     ctx.translate(x, y); ctx.scale(pulse, pulse);
@@ -2761,7 +2726,7 @@ function hudBox(x, y, w, h, border) {
 }
 function hudLevel() {
   if (boss) return { label: `BOSS ${bossNum()}: ${boss.name}`, prog: boss.hp / boss.max, color: boss.rage ? '#ff3b3b' : '#ff9be6' };
-  if (mode === 'bonus') return { label: `BONUS ${bonusCount}  ${bonus.found}/${BONUS_GOAL}`, prog: bonus.found / BONUS_GOAL, color: '#ffd23f' };
+  if (mode === 'bonus') return { label: `BONUS ${bonusCount}  METEORE`, prog: 1 - bonus.time / bonus.total, color: '#ffd23f' };
   return { label: `LIVELLO ${level}-${sub}`, prog: cleared / quota(), color: '#7CF5C4' };
 }
 // razzi di riserva: piccoli, sotto il punteggio (quelli persi restano in trasparenza)
@@ -2817,14 +2782,6 @@ function drawBar(x, y, w, h, prog, color) {
   ctx.strokeStyle = '#fff'; ctx.lineWidth = h > 10 ? 3 : 2; roundRect(x, y, w, h, h / 2); ctx.stroke();
 }
 
-// la sbarra della giostra del tiro a segno: strisce bianche e rosse che scorrono con le sfere
-function drawBelt() {
-  const y = railY(), h = 8, st = 24, off = bonus.off % (st * 2);
-  ctx.fillStyle = '#3a1020'; ctx.fillRect(0, y - 2, W, h + 4);
-  for (let x = -st * 2 + off; x < W; x += st * 2) { ctx.fillStyle = '#ff4d6d'; ctx.fillRect(x, y, st, h); ctx.fillStyle = '#ffffff'; ctx.fillRect(x + st, y, st, h); }
-  ctx.fillStyle = 'rgba(255,255,255,0.35)';
-  for (const b of balls) ctx.fillRect(b.x - 1, y + h, 2, b.y - b.r - y - h);   // il filo che regge ogni sfera
-}
 // la Sfera Madre: corpo sfumato, occhi che seguono il razzo, bocca coi denti; arrabbiata si crepa e diventa rossa
 function drawBoss(time) {
   const r = bossR(), x = boss.x, y = boss.y, [c1, c2, c3] = boss.body;
@@ -2869,26 +2826,50 @@ function drawBoss(time) {
   ctx.restore();
 }
 
-// riquadro del bonus: cosa cercare + tempo rimasto
+// riquadro del bonus: tempo rimasto; negli ultimi 3 secondi il conto alla rovescia grande
 function drawBonusBox() {
-  const b = bonusBox(), [emoji, name] = bonusTarget();
-  ctx.save();
+  const b = bonusBox();
   ctx.fillStyle = bonus.flash > 0 ? 'rgba(160,0,0,0.85)' : 'rgba(20,10,40,0.82)';
   roundRect(b.x, b.y, b.w, b.h, 14); ctx.fill();
   ctx.strokeStyle = '#ffd23f'; ctx.lineWidth = 3; ctx.stroke();
-  const es = b.h * 0.62;
-  ctx.font = `${Math.round(es)}px ${EMOJI_FONT}`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-  const pulse = 1 + 0.06 * Math.sin(performance.now() / 150);
-  ctx.translate(b.x + 12 + es / 2, b.y + b.h / 2 - 3); ctx.scale(pulse, pulse); ctx.fillStyle = '#000'; ctx.fillText(emoji, 0, 0);
-  ctx.restore();
-  const tx = b.x + 24 + es, ts = Math.min(FS * 0.75, (b.w - es - 36) / 11);
-  text('TROVA:', tx, b.y + b.h * 0.28, ts * 0.8, '#ffd23f', 'left', false);
-  text(name, tx, b.y + b.h * 0.56, ts * 1.15, '#ffffff', 'left', false);
-  const p = Math.max(0, bonus.time / bonus.total);
-  const barC = p > 0.5 ? '#7CF5C4' : p > 0.25 ? '#ffb347' : '#ff3b3b';
-  ctx.fillStyle = 'rgba(255,255,255,0.15)'; ctx.fillRect(b.x + 10, b.y + b.h - 12, b.w - 20, 6);
-  ctx.fillStyle = barC; ctx.fillRect(b.x + 10, b.y + b.h - 12, (b.w - 20) * p, 6);
-  text(`${Math.ceil(bonus.time)}S`, b.x + b.w - 12, b.y + b.h * 0.3, ts * 0.8, barC, 'right', false);
+  const ts = Math.min(FS * 0.85, b.w / 19);
+  const p = Math.max(0, bonus.time / bonus.total), barC = p > 0.5 ? '#7CF5C4' : p > 0.25 ? '#ffb347' : '#ff3b3b';
+  text(bonus.hit ? 'COLPITO!' : 'SCHIVA LE METEORE!', b.x + 12, b.y + b.h * 0.4, ts, bonus.hit ? '#ff8a8a' : '#ffd23f', 'left', false);
+  text(`${Math.ceil(bonus.time)}S`, b.x + b.w - 12, b.y + b.h * 0.4, ts, barC, 'right', false);
+  ctx.fillStyle = 'rgba(255,255,255,0.15)'; ctx.fillRect(b.x + 10, b.y + b.h - 13, b.w - 20, 6);
+  ctx.fillStyle = barC; ctx.fillRect(b.x + 10, b.y + b.h - 13, (b.w - 20) * p, 6);
+  if (!bonus.hit && bonus.time > 0 && bonus.time < 3) {
+    const f = bonus.time % 1;
+    ctx.globalAlpha = 0.3 + 0.6 * f;
+    text(String(Math.ceil(bonus.time)), W / 2, H * 0.42, FS * 3.4 * (1 + (1 - f) * 0.25), '#ffffff');
+    ctx.globalAlpha = 1;
+  }
+}
+// meteora nera con la scia di fuoco; prima di cadere si vede solo il segnale rosso in alto
+function drawMeteor(m, time) {
+  if (m.warn > 0) {
+    const a = 0.5 + 0.5 * Math.sin(time * 30), y = meteorTop() + 2, s = Math.max(7, m.r * 0.6);
+    ctx.globalAlpha = 0.45 + 0.55 * a; ctx.fillStyle = '#ff3b3b';
+    ctx.beginPath(); ctx.moveTo(m.x - s, y); ctx.lineTo(m.x + s, y); ctx.lineTo(m.x, y + s * 1.2); ctx.closePath(); ctx.fill();
+    ctx.globalAlpha = 1; return;
+  }
+  const sp = Math.hypot(m.vx, m.vy) || 1, ux = -m.vx / sp, uy = -m.vy / sp, L = m.r * (m.tail || 3.4);
+  for (let i = 7; i >= 1; i--) {
+    const k = i / 7, fl = 1 + 0.15 * Math.sin(m.phase + i * 1.7);
+    ctx.globalAlpha = 0.9 * (1 - k) + 0.12;
+    ctx.fillStyle = k > 0.6 ? '#ff3d1f' : k > 0.3 ? '#ff8c1a' : '#ffd23f';
+    ctx.beginPath(); ctx.arc(m.x + ux * L * k * fl, m.y + uy * L * k * fl, m.r * (1 - k * 0.75), 0, 6.28); ctx.fill();
+  }
+  ctx.globalAlpha = 1;
+  const gl = ctx.createRadialGradient(m.x, m.y, m.r * 0.8, m.x, m.y, m.r * 1.5);
+  gl.addColorStop(0, 'rgba(255,140,30,0.55)'); gl.addColorStop(1, 'rgba(255,80,0,0)');
+  ctx.fillStyle = gl; ctx.beginPath(); ctx.arc(m.x, m.y, m.r * 1.5, 0, 6.28); ctx.fill();
+  const g = ctx.createRadialGradient(m.x - m.r * 0.35, m.y - m.r * 0.35, m.r * 0.1, m.x, m.y, m.r);
+  g.addColorStop(0, '#5a5a66'); g.addColorStop(0.45, '#1c1c24'); g.addColorStop(1, '#050507');
+  ctx.fillStyle = g; ctx.beginPath(); ctx.arc(m.x, m.y, m.r, 0, 6.28); ctx.fill();
+  const ang = Math.atan2(uy, ux);
+  ctx.strokeStyle = 'rgba(255,120,30,0.9)'; ctx.lineWidth = Math.max(1.5, m.r * 0.12);
+  ctx.beginPath(); ctx.arc(m.x, m.y, m.r * 0.94, ang - 1.1, ang + 1.1); ctx.stroke();
 }
 
 function drawBanner() {
@@ -2958,19 +2939,16 @@ function drawOverlay(time) {
     text('COMPLETATO!', W / 2, y + s * 3, s * 2.2 * pop, '#7CF5C4');
     text('ARRIVA IL', W / 2, y + s * 7.5, s * 1.4, '#ffffff');
     text('LIVELLO BONUS!', W / 2, y + s * 10, s * 2.6 * (1 + 0.04 * Math.sin(performance.now() / 160)), '#ffd23f');
-    // le sfere del bonus in anteprima
-    const demo = tightUI() ? [] : BONUS_ITEMS.slice(0, 5), br = Math.min(bubbleR(), W / 13), by = y + s * 14.5;
-    demo.forEach(([emoji], i) => {
-      const bx = W / 2 + (i - 2) * br * 2.5, bb = by + Math.sin(performance.now() / 300 + i) * 6;
-      ctx.fillStyle = 'rgba(255,255,255,0.85)'; ctx.beginPath(); ctx.arc(bx, bb, br, 0, 6.28); ctx.fill();
-      ctx.font = `${Math.round(br * 1.1)}px ${EMOJI_FONT}`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillStyle = '#000'; ctx.fillText(emoji, bx, bb + 2);
-    });
-    const iy = tightUI() ? y + s * 13 : by + br + s * 2.5;
-    text('IL RIQUADRO IN ALTO TI DICE QUALE SFERA COLPIRE', W / 2, iy, s * 0.75, '#ffffff');
-    text(BTN() ? 'TIRO A SEGNO: FRECCE PER MIRARE, FUOCO = UN COLPO' : 'TIRO A SEGNO: MIRA COL MOUSE O LE FRECCE, CLIC O SPAZIO', W / 2, iy - s * 1.8, s * 0.75, '#7fd3ff');
-    text(`HAI ${bonusTimeNext()} SECONDI - SFERA SBAGLIATA = -${BONUS_WRONG_PENALTY} SECONDI E -${withDiff(BONUS_WRONG_POINTS)} PUNTI`, W / 2, iy + s * 1.8, s * 0.75, '#ff8a8a');
-    text(`COLPISCINE ${BONUS_GOAL}: +${withDiff(BONUS_PERFECT)} PUNTI`, W / 2, iy + s * 3.6, s * 0.75, '#ffe066');
-    if (introT > 0.8 && blinkOn()) text(TOUCH ? 'TOCCA PER INIZIARE' : 'CLIC O INVIO PER INIZIARE', W / 2, iy + s * 7, s * 1.2, '#ff8fd8');
+    // tre meteore in anteprima
+    const mr = Math.min(BIG_R * 0.45, W / 18), by = y + s * 12.4 + mr * 2.9, now = performance.now() / 1000;
+    if (!tightUI()) [-1, 0, 1].forEach(i => drawMeteor({ x: W / 2 + i * mr * 4, y: by + Math.sin(now * 3 + i) * 6, r: mr * [0.75, 1, 0.6][i + 1], vx: i * 60, vy: 300, warn: 0, tail: 1.9, phase: now * 20 + i }, now));
+    const iy = tightUI() ? y + s * 13 : by + mr + s * 2.5;
+    text(BTN() ? 'NON SI SPARA: SCHIVALE CON LE FRECCE' : 'NON SI SPARA: SCHIVALE COL MOUSE O LE FRECCE', W / 2, iy - s * 1.8, s * 0.75, '#7fd3ff');
+    text('IL SEGNALE ROSSO IN ALTO TI DICE DOVE CADONO', W / 2, iy, s * 0.75, '#ffffff');
+    text('SE TI COLPISCONO IL BONUS FINISCE, MA NON PERDI SCUDI', W / 2, iy + s * 1.8, s * 0.75, '#ff8a8a');
+    text(`RESISTI ${METEOR_TIME} SECONDI: +${withDiff(BONUS_PERFECT)} PUNTI`, W / 2, iy + s * 3.6, s * 0.75, '#ffe066');
+    text(`E ${withDiff(METEOR_SEC_POINTS)} PUNTI PER OGNI SECONDO`, W / 2, iy + s * 5.1, s * 0.75, '#ffe066');
+    if (introT > 0.8 && blinkOn()) text(TOUCH ? 'TOCCA PER INIZIARE' : 'CLIC O INVIO PER INIZIARE', W / 2, iy + s * 7.6, s * 1.2, '#ff8fd8');
   }
   if (state === 'intro') {
     const t = introA;
@@ -3551,8 +3529,15 @@ function drawControls() {
     ctx.fillStyle = on ? '#0c2a40' : '#ffffff';
     ctx.beginPath(); ctx.moveTo(b.x + d * a, y + b.s / 2); ctx.lineTo(b.x - d * a * 0.8, y + b.s / 2 - a); ctx.lineTo(b.x - d * a * 0.8, y + b.s / 2 + a); ctx.closePath(); ctx.fill();
   }
-  // FUOCO: grosso bottone rotondo rosso
-  const f = c.F, on = btnHeld('F');
+  // FUOCO: grosso bottone rotondo rosso (grigio e spento nel bonus meteore, dove non si spara)
+  const f = c.F, on = btnHeld('F') && mode !== 'bonus';
+  if (mode === 'bonus' && state === 'play') {
+    ctx.fillStyle = '#1e1e26'; ctx.beginPath(); ctx.arc(f.x, f.y + 4, f.r, 0, 6.28); ctx.fill();
+    ctx.fillStyle = '#4a4a55'; ctx.beginPath(); ctx.arc(f.x, f.y, f.r, 0, 6.28); ctx.fill();
+    ctx.strokeStyle = '#6a6a78'; ctx.lineWidth = 2; ctx.stroke();
+    text('FUOCO', f.x, f.y, Math.max(9, f.r * 0.32), '#8a8a96');
+    return;
+  }
   ctx.fillStyle = '#3a0a0a'; ctx.beginPath(); ctx.arc(f.x, f.y + 4, f.r, 0, 6.28); ctx.fill();
   ctx.fillStyle = on ? '#ff8a6a' : '#e2401f'; ctx.beginPath(); ctx.arc(f.x, f.y + (on ? 2 : 0), f.r, 0, 6.28); ctx.fill();
   ctx.strokeStyle = '#ffd0c0'; ctx.lineWidth = 2; ctx.stroke();
@@ -3579,7 +3564,6 @@ function draw(time) {
   });
   if ((state === 'play' || state === 'pause' || state === 'over' || state === 'ascend') && mode === 'normal') drawCannons();
   if (boss && state !== 'title' && state !== 'board') drawBoss(time);
-  if (mode === 'bonus' && bonus && state !== 'title' && state !== 'board') drawBelt();
   if (state !== 'title' && state !== 'board') { if (state === 'ascend') ctx.globalAlpha = Math.max(0, 1 - ascT / 1.6); balls.forEach(b => drawBall(b, time)); ctx.globalAlpha = 1; }
   if (state === 'play' || state === 'pause' || state === 'over' || state === 'ascend' || state === 'photo') drawShipArea(time);
   if (state === 'intro') drawIntro(time);

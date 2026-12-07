@@ -8,7 +8,7 @@ Gioca qui: https://enzocaravano-gk.github.io/nuclio-blaster/
 - All'inizio della partita c'è un'animazione: all'alba, davanti a casa, Monica (la moglie di Nuclio, capelli bianchi e vestito viola) e il gattino Nù vanno a salutarlo. Monica dà un bacio a Nuclio e tra loro spunta un grande cuore con cuoricini e scintille. Poi Nuclio sale sul razzo, Monica e Nù lo salutano con la mano e con la zampa, il razzo parte col rumore dei motori e atterra nel primo livello: inizia l'avventura. Dura circa 9 secondi e toccando lo schermo la si salta.
 - La navicella è il razzo in pixel-art di sempre, ridisegnato più definito nello stile dei nuovi Nuclio: contorno scuro, luce e ombra, punta e alette azzurre, oblò con la cornice d'oro.
 - La navicella sta in basso e si muove solo a destra e a sinistra. Si spara tenendo premuto: al computer la barra spaziatrice (o la freccia su, o il tasto del mouse), sul telefono il pulsante FUOCO.
-- **Telefono e iPad:** sotto il gioco c'è un pannello con ◀ ▶ e un grosso pulsante FUOCO, da tenere premuto per sparare. Nel bonus FUOCO spara un colpo alla volta.
+- **Telefono e iPad:** sotto il gioco c'è un pannello con ◀ ▶ e un grosso pulsante FUOCO, da tenere premuto per sparare. Nel bonus FUOCO è spento: le meteore si schivano.
 - **Comandi invertiti:** nel menu e in pausa il pulsante "FUOCO A DESTRA / FUOCO A SINISTRA" sposta FUOCO a sinistra e le frecce a destra, per chi si trova meglio così. La scelta resta salvata.
 - **Viaggio tra i livelli:** alla fine di ogni livello il razzo decolla col rumore dei motori e sparisce in alto; compare lo sfondo del livello dopo e il razzo scende frenando fino a terra. Appena atterra iniziano a cadere le sfere. Dura circa 4 secondi e si salta toccando lo schermo.
 - **Computer:** usa il mouse oppure le frecce (o A e D) per muoverti, e tieni premuto spazio (o la freccia su, o il clic) per sparare. Su schermi larghi il campo resta stretto come un cabinato da sala giochi (proporzione 3:4), così il razzo va da un lato all'altro in poco tempo. Col tasto V, nel menu o in pausa, scegli la velocità con la tastiera: lenta, media o veloce. Esc o P mettono in pausa.
@@ -29,13 +29,14 @@ Gioca qui: https://enzocaravano-gk.github.io/nuclio-blaster/
   - Ha una barra di energia. Ogni colpo toglie 1, ogni ondata dell'arco di plasma 6, la bomba l'8%.
   - Sotto metà si arrabbia: si crepa, sgancia più sfere, lancia raffiche e una sfera rossa veloce mirata sul razzo.
   - Batterla vale tanti punti. Ha la sua musica.
-- **Livello bonus (dopo i livelli 3, 7, 11...), il tiro a segno:**
-  - le 20 sfere con animali e oggetti scorrono in una sola fila, appese a una sbarra come alla fiera, così nessuna copre l'altra;
-  - le sfere pendono da fili di lunghezza diversa;
-  - il riquadro in alto dice quale colpire: è una a caso tra quelle sullo schermo, lontana dall'ultima, quindi va cercata;
-  - colpiscine 12 prima che finisca il tempo (35, 30 o 25 secondi secondo la difficoltà) per il premio pieno;
-  - a ogni bonus la fila scorre un po' più veloce e cambia verso;
-  - una sfera sbagliata costa tempo e punti.
+- **Livello bonus (dopo i livelli 3, 7, 11...), la pioggia di meteore:**
+  - cadono meteore nere con la scia di fuoco, piccole, medie e grandi, a velocità diverse; alcune di traverso;
+  - non si spara (il pulsante FUOCO diventa grigio): si schivano muovendosi a destra e a sinistra;
+  - ogni meteora si annuncia mezzo secondo prima con un segnale rosso in alto, e all'altezza del razzo resta sempre un varco libero;
+  - la pioggia parte leggera e cresce; negli ultimi 3 secondi c'è il rovescio finale col conto alla rovescia;
+  - resisti 20 secondi senza farti colpire: 10 punti al secondo più 300 di premio («PERFETTO!»);
+  - se una meteora ti colpisce non perdi lo scudo, ma il bonus finisce e prendi i punti dei secondi resistiti;
+  - a ogni bonus le meteore sono un po' più fitte e veloci (e di più a difficoltà più alte).
 
 ## Musica
 - Ogni ambientazione ha il suo motivetto a 8 bit, generato dal browser senza file audio. Ci sono la tarantella del porticciolo, la marcia di Salerno, l'organetto di Amsterdam, il valzer musette di Parigi, il mare in levare, Roma epica, il corno della montagna, lo spazio misterioso, il Giappone col koto e il funky di New York.
