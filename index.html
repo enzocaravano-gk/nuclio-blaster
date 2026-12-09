@@ -1068,7 +1068,7 @@ function skullHit(b) {
   const scale = Math.min(W, H) / 700;
   for (const o of balls) {
     if (o.kind === 'ball') { delete o.mode; o.plummet = true; o.vy = Math.max(o.vy || 0, 400 * scale); o.vx = 0; o.sway = 0; }
-    else if (o.kind === 'mini') { o.falling = true; o.vx *= 0.2; o.vy = 500 * scale; }
+    else if (o.kind === 'mini') { o.falling = true; o.plummet = true; o.vx *= 0.2; o.vy = 500 * scale; }
   }
   floaters.push({ x: W / 2, y: H * 0.35, text: 'TUTTE A TERRA!', t: 1.4, color: '#ff3b3b' });
 }
@@ -1167,6 +1167,7 @@ function usePower(b) {
     sfx.boom();
     for (const o of [...balls]) {
       if (o.kind !== 'ball' && o.kind !== 'mini' && o.kind !== 'pack') continue;
+      if (o.plummet) continue;                // quelle buttate giù dal teschio cadono comunque
       pop(o, true);
       if (state !== 'play' || mode !== 'normal') return;
     }
@@ -1199,6 +1200,7 @@ function updateArcs(dt) {
     a.prev = a.r; a.r += sp * dt;
     for (const b of [...balls]) {
       if (b.kind !== 'ball' && b.kind !== 'mini' && b.kind !== 'power' && b.kind !== 'pack') continue;
+      if (b.plummet) continue;                // quelle buttate giù dal teschio non si salvano più
       const dx = b.x - a.x, dy = a.y - b.y, dist = Math.hypot(dx, dy);
       if (dist + b.r < a.prev - 14 || dist - b.r > a.r) continue;          // il fronte dell'onda non la tocca
       if (Math.abs(Math.atan2(dx, dy)) > PLASMA_HALF + b.r / Math.max(dist, 1)) continue;   // fuori dall'arco
@@ -2074,7 +2076,7 @@ function updateShip(dt) {
     if (u.y < HUD_H - 10 || u.x < -10 || u.x > W + 10) { bullets.splice(bullets.indexOf(u), 1); continue; }
     let best = null;
     for (const b of balls) {
-      if (b.kind === 'ball' && b.plummet) continue;
+      if (b.plummet) continue;                // i colpi attraversano le sfere che piombano giù
       if (Math.abs(b.x - u.x) > (b.kind === 'cam' ? b.r * 1.45 : b.r) + 3) continue;   // la navicella della foto è larga
       if (b.y - b.r > y0 || b.y + b.r < u.y) continue;
       if (!best || b.y > best.y) best = b;
@@ -2094,7 +2096,7 @@ function updateShip(dt) {
 function shipContacts() {
   const top = shipTop(), hw = shipW() / 2;
   for (const b of [...balls]) {
-    if (!balls.includes(b)) continue;
+    if (!balls.includes(b) || b.plummet) continue;   // le sfere che piombano giù dal teschio non toccano il razzo
     if (Math.abs(b.x - ship.x) > hw * 0.6 + b.r * 0.75) continue;
     if (b.y + b.r * 0.75 < top + shipH() * 0.15 || b.y - b.r > shipBottom()) continue;
     if (b.kind === 'ball') {
