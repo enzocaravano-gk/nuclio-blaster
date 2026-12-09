@@ -216,7 +216,7 @@ function resize() {
   HUD_H = (COMPACT || H < 620) ? 36 : 96;
   if (oldW && typeof balls !== 'undefined') {
     const kx = W / oldW, ky = (H - GROUND_H) / oldGround;
-    for (const b of balls) { b.x *= kx; b.y *= ky; b.vy *= ky; if (b.g) b.g *= ky; b.vx = (b.vx || 0) * kx; b.r = b.kind === 'ball' ? radiusFor(b.size) : b.kind === 'mini' ? miniR() : b.kind === 'power' ? BIG_R * 0.85 : b.kind === 'skull' ? BIG_R * 0.8 : b.kind === 'pack' ? miniR() * 1.3 : b.kind === 'cam' ? BIG_R * 0.85 : b.kind === 'meteor' ? b.r * Math.min(kx, ky) : bubbleR(); }
+    for (const b of balls) { b.x *= kx; b.y *= ky; if (b.y0) b.y0 *= ky; b.vy *= ky; if (b.g) b.g *= ky; b.vx = (b.vx || 0) * kx; b.r = b.kind === 'ball' ? radiusFor(b.size) : b.kind === 'mini' ? miniR() : b.kind === 'power' ? BIG_R * 0.85 : b.kind === 'skull' ? BIG_R * 0.8 : b.kind === 'pack' ? miniR() * 1.3 : b.kind === 'cam' ? BIG_R * 0.9 : b.kind === 'meteor' ? b.r * Math.min(kx, ky) : bubbleR(); }
   }
 }
 addEventListener('resize', () => { resize(); if (typeof ship !== 'undefined') { ship.x = clampShip(ship.x); ship.tx = null; } });
@@ -343,6 +343,7 @@ const sfx = {
   touchdown: () => { noise(0.5, 600, 0.6, 0.45); noise(0.5, 120, 0.7, 0.6, 0, 'lowpass'); tone(180, 0.25, 'triangle', 0.08, 0, -90); },
   broom: () => { noise(0.4, 1500, 0.6, 0.4); [523, 784, 1046].forEach((f, i) => tone(f, 0.1, 'triangle', 0.06, 0.1 + i * 0.07)); },
   slow: () => [880, 740, 587, 440, 330].forEach((f, i) => tone(f, 0.22, 'sine', 0.07, i * 0.09, -60)),
+  ufo: () => { for (let i = 0; i < 6; i++) tone(620 + (i % 2) * 260, 0.08, 'sine', 0.045, i * 0.08); },
   skullIn: () => { tone(110, 0.4, 'sawtooth', 0.05, 0, -20); tone(104, 0.4, 'sawtooth', 0.05, 0.05, -20); },
   skull: () => { [330, 262, 196, 131, 98].forEach((f, i) => tone(f, 0.25, 'sawtooth', 0.07, i * 0.08)); noise(0.6, 150, 0.7, 0.6, 0, 'lowpass'); vibrate([100, 50, 200]); },
   surge: () => [392, 523, 659, 784, 1046].forEach((f, i) => tone(f, 0.08, 'triangle', 0.05, i * 0.05)),
@@ -803,7 +804,7 @@ const diffAt = (px, py) => { const r = diffRects.find(r => px >= r.x && px <= r.
 // ---------- Stato di gioco ----------
 let state = 'title';   // title | play | pause | over | initials | board
 let mode = 'normal';   // normal | bonus
-let balls = [], landed = [], particles = [], floaters = [];
+let balls = [], landed = [], particles = [], floaters = [], fx = [], hitStop = 0, hitCd = 0;   // fx: lampi e onde delle esplosioni
 let score = 0, level = 1, sub = 1, cleared = 0, spawnTimer = 0, poppedCount = 0, banner = null, shake = 0;
 let ascT = 0, ascNote = 0, overTimer = 0, initials = '', lastEntryIdx = -1, scorePop = 0, displayScore = 0;
 let bonusCount = 0, bonus = null;
@@ -924,26 +925,29 @@ const vanPacks = () => level <= 3 ? 3 : level <= 6 ? 4 : 5;
 let vanSeen = false;
 
 // =====================================================================
-//  FOTO RICORDO — ogni tanto scende una sfera con la macchina fotografica.
-//  Toccata: il gioco va in pausa, fotografa il campo di gioco e (se il giocatore accetta)
+//  FOTO RICORDO — ogni tanto, all'improvviso, una navicella con la macchina fotografica attraversa il cielo
+//  di lato. Colpita con un colpo: il gioco va in pausa, fotografa il campo di gioco e (se il giocatore accetta)
 //  mette la sua faccia in un angolo, presa dalla fotocamera frontale.
 //  PRIVACY: tutto avviene sul dispositivo. La foto non viene inviata a nessun server e non viene
 //  conservata dal gioco: esiste solo finché il giocatore la salva/condivide o la scarta.
 //  La fotocamera resta accesa solo per i 3 secondi del conto alla rovescia.
 // =====================================================================
-// in Nuclio Blaster i colpi la attraversano: si prende solo passandoci sotto col razzo, ed esce di rado
+// esce di rado; se non la colpisci vola via dall'altra parte. Dopo la foto, 3 secondi per rimettersi in posizione
 const CAM_GAP = 200;                    // secondi minimi tra una sfera fotografica e l'altra
 const FOTO_KEY = HS_KEY + '_foto';      // ricorda solo la scelta: 'si' (usa la fotocamera) o 'no'
-let camCd = 30, fotoShot = null, fotoBlob = null, fotoStream = null;
+let camCd = 30, camSeen = false, holdT = 0, fotoShot = null, fotoBlob = null, fotoStream = null;
 const fotoEl = document.getElementById('foto'), fotoBox = document.getElementById('fotoBox');
 const fotoChoice = () => { try { return localStorage.getItem(FOTO_KEY); } catch (e) { return null; } };
 const setFotoChoice = v => { try { localStorage.setItem(FOTO_KEY, v); } catch (e) {} };
 const camAvailable = () => !!(navigator.mediaDevices && navigator.mediaDevices.getUserMedia);
 function wantCam() { return camCd >= CAM_GAP && !balls.some(b => b.kind === 'cam'); }
 function spawnCam() {
-  const r = BIG_R * 0.85;
-  balls.push({ kind: 'cam', r, x: R(r + 10, W - r - 10), y: -r, vy: groundY() / (lifeBase() * 1.6), phase: R(0, 6.28), sway: 16, age: 0, hit: 0, color: '#4cc9f0' });
+  const r = BIG_R * 0.9, dir = Math.random() < 0.5 ? 1 : -1, top = HUD_H + r + 30;
+  const y = R(top, top + (groundY() - top) * 0.3);
+  balls.push({ kind: 'cam', r, x: dir > 0 ? -r * 1.6 : W + r * 1.6, y, y0: y, vx: dir * W / R(4.8, 5.8), vy: 0, phase: R(0, 6.28), age: 0, hit: 0, color: '#4cc9f0' });
   camCd = R(-40, 0);
+  sfx.ufo();
+  if (!camSeen) { camSeen = true; banner = { text: 'FOTO RICORDO!', sub: 'COLPISCI LA NAVICELLA PER SCATTARE', t: 2.2 }; }
 }
 function fotoShow(html) { fotoBox.innerHTML = html; fotoEl.classList.add('on'); }
 function fotoHide() { fotoEl.classList.remove('on'); fotoBox.innerHTML = ''; }
@@ -1044,7 +1048,7 @@ function fotoSave() {
 }
 function fotoClose() {
   stopCam(); fotoHide(); fotoShot = null; fotoBlob = null;
-  if (state === 'photo') resumePlay();
+  if (state === 'photo') { resumePlay(); holdT = 3; }      // 3 secondi fermi: si sposta il razzo e si riparte
 }
 function wantSkull() {
   return level >= 2 && skullCd >= SKULL_GAP && !balls.some(b => b.kind === 'skull') && balls.filter(b => b.kind === 'ball').length >= 6;
@@ -1216,7 +1220,7 @@ function newGame(startLv) {
   waveT = 0; assist = 1; calmT = 0; combo = 0; bestCombo = 0; queued = [];
   powerCd = 0; plasmaLeft = 0; arcs = []; tripleT = 0; flashT = 0; slowT = 0; slowK = 1; rapidT = 0; rapidCd = 12;
   ship = { x: W / 2, tx: null, v: 0, lives: SHIP_LIVES, inv: 0, fireT: 0.3 }; bullets = [];
-  skullCd = 0; skullSeen = false; pizzaSeen = false; vanSeen = false; camCd = -60; redT = 0; surgeNext = 20; surgeT = -1;
+  skullCd = 0; skullSeen = false; pizzaSeen = false; vanSeen = false; camSeen = false; holdT = 0; fx = []; hitStop = 0; camCd = -60; redT = 0; surgeNext = 20; surgeT = -1;
   level = startLv || diff().start;
   banner = { text: `LIVELLO ${level}-1`, sub: startLv ? `RIPARTENZA - ${sceneNameFor(level)}` : `${diff().name} - ${sceneNameFor(level)}`, t: 2.4 };
   startIntro();
@@ -1292,6 +1296,23 @@ function spawnBall(src = 'top', o = {}) {
   balls.push(b);
 }
 
+// esplosione di una sfera: lampo bianco, onda del suo colore, scintille e schegge in tre toni;
+// le sfere grandi colpite fermano il gioco per un istante (si sente il colpo)
+function popFx(x, y, color, r, big) {
+  fx.push({ kind: 'flash', x, y, r: r * 1.1, t: 0, max: 0.12 });
+  fx.push({ kind: 'ring', x, y, r0: r * 0.8, r1: r * (big ? 2.6 : 2), t: 0, max: big ? 0.38 : 0.28, color });
+  const k = 0.6 + r / 80;
+  for (let i = 0, n = 6 + Math.round(r / 5); i < n; i++) {
+    const a = Math.random() * 6.28, sp = R(260, 520) * k;
+    particles.push({ x, y, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp, life: R(0.18, 0.34), max: 0.34, color: Math.random() < 0.5 ? '#ffffff' : '#fff2a8', size: 2, spark: true });
+  }
+  const tones = [shade(color, 1.35), color, shade(color, 0.55)];
+  for (let i = 0, n = 8 + Math.round(r / 4); i < n; i++) {
+    const a = Math.random() * 6.28, sp = R(80, 300);
+    particles.push({ x: x + Math.cos(a) * r * 0.5, y: y + Math.sin(a) * r * 0.5, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp - 80, life: R(0.45, 0.9), max: 0.9, color: tones[i % 3], size: R(3, 3 + r / 6) });
+  }
+  if (big && hitCd <= 0 && !arcs.length) { hitStop = 0.045; hitCd = 0.3; }
+}
 function burst(x, y, color, n, speed = 240) {
   for (let i = 0; i < n; i++) {
     const a = Math.random() * 6.28, s = 60 + Math.random() * speed;
@@ -1350,7 +1371,7 @@ function pop(b, noSplit = false) {
   const gy0 = groundY(), alVolo = b.kind === 'ball' && (b.vy || 0) > 0 && b.y + b.r > gy0 - (gy0 - HUD_H) * 0.12;
   pts = withDiff(pts) * mult + (alVolo ? withDiff(5) : 0);
   score += pts; scorePop = 1; poppedCount++;
-  burst(b.x, b.y, b.special ? '#ffffff' : b.color, 12 + Math.round(b.r / 3));
+  popFx(b.x, b.y, b.special ? '#ffe066' : b.color, b.r, b.kind === 'ball' && (b.size === 0 || b.special));
   floaters.push({ x: b.x, y: b.y, text: '+' + pts + (alVolo ? ' AL VOLO!' : ''), t: 1, color: alVolo ? '#7CF5C4' : b.special ? '#ffe066' : b.color });
   if (mult > prevMult) { floaters.push({ x: W / 2, y: H * 0.3, text: `COMBO X${mult}!`, t: 1.4, color: '#ffe066' }); sfx.combo(mult); }
   // rimonta: ogni 20 di combo si libera un posto nella fila a terra
@@ -1725,6 +1746,7 @@ function fire() {
   const y = shipTop() + 4, v = bulletV();
   const angles = (tripleT > 0 && mode === 'normal') ? [-0.2, 0, 0.2] : [0];
   for (const a of angles) bullets.push({ x: ship.x, y, vx: Math.sin(a) * v, vy: -Math.cos(a) * v });
+  fx.push({ kind: 'muzzle', x: ship.x, y: y - 4, t: 0, max: 0.07 });
   if (BTN()) sfx.shot();      // coi pulsanti si sente lo sparo
 }
 
@@ -1921,7 +1943,8 @@ function update(dt) {
   ['sunY', 'sunA', 'moon', 'stars', 'win'].forEach(key => bg[key] = lerp(bg[key], T[key], k));
 
   flashT = Math.max(0, flashT - dt); redT = Math.max(0, redT - dt);
-  particles.forEach(p => { p.x += p.vx * dt; p.y += p.vy * dt; p.vy += 400 * dt; p.life -= dt; });
+  particles.forEach(p => { p.x += p.vx * dt; p.y += p.vy * dt; p.vy += (p.spark ? 150 : 400) * dt; p.life -= dt; });
+  fx.forEach(f => f.t += dt); fx = fx.filter(f => f.t < f.max);
   particles = particles.filter(p => p.life > 0);
   floaters.forEach(f => { f.y -= 50 * dt; f.t -= dt; });
   floaters = floaters.filter(f => f.t > 0);
@@ -1940,6 +1963,7 @@ function update(dt) {
   const gy = groundY();
   updateShip(dt);
   if (state !== 'play') return;
+  if (holdT > 0) { holdT = Math.max(0, holdT - dt); return; }   // dopo la foto tutto resta fermo per 3 secondi
   if (mode === 'bonus') { updateBonus(dt); return; }
 
   // clessidra: per qualche secondo tutto il gioco rallenta (passaggio morbido); il suo timer e quello della spada vanno a tempo vero
@@ -2001,7 +2025,11 @@ function update(dt) {
       b.x = clamp(b.x + b.vx * dt + Math.sin(b.age * 3 + b.phase) * 12 * dt, b.r, W - b.r);
       b.y += b.vy * dt;
       if (b.y + b.r >= gy) { balls.splice(balls.indexOf(b), 1); burst(b.x, gy - 4, '#c8904a', 10, 120); }
-    } else if (b.kind === 'power' || b.kind === 'skull' || b.kind === 'cam') {
+    } else if (b.kind === 'cam') {
+      // la navicella della foto vola di lato ondeggiando; se nessuno la colpisce esce dall'altra parte
+      b.x += b.vx * dt; b.y = b.y0 + Math.sin(b.age * 3 + b.phase) * b.r * 0.35;
+      if ((b.vx > 0 && b.x > W + b.r * 2) || (b.vx < 0 && b.x < -b.r * 2)) balls.splice(balls.indexOf(b), 1);
+    } else if (b.kind === 'power' || b.kind === 'skull') {
       // scende piano; se tocca terra sparisce senza entrare nella fila
       b.y += b.vy * dt;
       b.x = clamp(b.x + Math.cos(b.age * 1.6 + b.phase) * b.sway * dt, b.r, W - b.r);
@@ -2036,6 +2064,7 @@ function updateShip(dt) {
   if (!goL && !goR) keyHold = 0;
   ship.x = clampShip(ship.x);
   ship.v = dt > 0 ? (ship.x - prev) / dt : 0;
+  if (holdT > 0) return;                    // dopo la foto: ci si può solo spostare, non si spara
   // fuoco: automatico, oppure finché si tiene premuto FUOCO coi pulsanti (nel bonus un colpo alla volta)
   if (mode === 'normal' && (BTN() ? btnHeld('F') : keyF || mouseF)) { if ((ship.fireT -= dt) <= 0) { ship.fireT = fireGap(); fire(); } }
   // i colpi salgono; ognuno prende la prima cosa che incontra
@@ -2045,8 +2074,8 @@ function updateShip(dt) {
     if (u.y < HUD_H - 10 || u.x < -10 || u.x > W + 10) { bullets.splice(bullets.indexOf(u), 1); continue; }
     let best = null;
     for (const b of balls) {
-      if ((b.kind === 'ball' && b.plummet) || b.kind === 'cam') continue;   // la sfera foto la attraversano
-      if (Math.abs(b.x - u.x) > b.r + 3) continue;
+      if (b.kind === 'ball' && b.plummet) continue;
+      if (Math.abs(b.x - u.x) > (b.kind === 'cam' ? b.r * 1.45 : b.r) + 3) continue;   // la navicella della foto è larga
       if (b.y - b.r > y0 || b.y + b.r < u.y) continue;
       if (!best || b.y > best.y) best = b;
     }
@@ -2056,7 +2085,7 @@ function updateShip(dt) {
       if (state !== 'play') return;
     } else if (boss && boss.enter <= 0 && !boss.dead && Math.hypot(u.x - boss.x, u.y - boss.y) < bossR()) {
       bullets.splice(bullets.indexOf(u), 1);
-      burst(u.x, u.y, '#ffffff', 4, 120);
+      burst(u.x, u.y, '#ffffff', 4, 120); fx.push({ kind: 'ring', x: u.x, y: u.y, r0: 3, r1: 16, t: 0, max: 0.15, color: '#ffffff' });
       bossDamage(1);
     }
   }
@@ -2565,15 +2594,28 @@ function drawBall(b, time) {
   ctx.save();
   if (b.kind === 'meteor') { drawMeteor(b, time); ctx.restore(); return; }
   if (b.kind === 'cam') {
-    const pulse = 1 + 0.06 * Math.sin(time * 6);
-    ctx.translate(x, y); ctx.scale(pulse, pulse);
-    ctx.shadowColor = '#4cc9f0'; ctx.shadowBlur = 16;
-    ctx.fillStyle = 'rgba(255,255,255,0.85)'; ctx.beginPath(); ctx.arc(0, 0, r, 0, 6.28); ctx.fill();
-    ctx.shadowBlur = 0; ctx.lineWidth = 4; ctx.strokeStyle = '#4cc9f0'; ctx.stroke();
-    ctx.font = `${Math.round(r * 1.1)}px ${EMOJI_FONT}`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-    ctx.fillStyle = '#000'; ctx.fillText('📷', 0, r * 0.06);
+    // navicella della foto: cupola di vetro con la macchina fotografica, disco d'argento e lucine
+    const w = r * 1.35;
+    ctx.translate(x, y); ctx.rotate(Math.sin(b.age * 3 + b.phase) * 0.08 + (b.vx > 0 ? 0.06 : -0.06));
+    ctx.fillStyle = 'rgba(140,230,255,0.16)';
+    ctx.beginPath(); ctx.moveTo(-w * 0.3, r * 0.3); ctx.lineTo(w * 0.3, r * 0.3); ctx.lineTo(w * 0.55, r * 1.5); ctx.lineTo(-w * 0.55, r * 1.5); ctx.closePath(); ctx.fill();
+    const gg = ctx.createLinearGradient(0, -r * 0.8, 0, r * 0.1);
+    gg.addColorStop(0, '#d8f6ff'); gg.addColorStop(1, '#4cc9f0');
+    ctx.fillStyle = gg; ctx.strokeStyle = '#191628'; ctx.lineWidth = 2.5;
+    ctx.beginPath(); ctx.ellipse(0, 0, r * 0.74, r * 0.84, 0, Math.PI, 0); ctx.fill(); ctx.stroke();
+    ctx.font = `${Math.round(r * 0.78)}px ${EMOJI_FONT}`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    ctx.fillStyle = '#000'; ctx.fillText('📷', 0, -r * 0.36);
+    ctx.fillStyle = 'rgba(255,255,255,0.55)'; ctx.beginPath(); ctx.ellipse(-r * 0.36, -r * 0.5, r * 0.1, r * 0.22, -0.5, 0, 6.28); ctx.fill();
+    const dg = ctx.createLinearGradient(0, -r * 0.2, 0, r * 0.45);
+    dg.addColorStop(0, '#ffffff'); dg.addColorStop(0.5, '#b9c3d6'); dg.addColorStop(1, '#6b7590');
+    ctx.fillStyle = dg; ctx.beginPath(); ctx.ellipse(0, r * 0.12, w, r * 0.36, 0, 0, 6.28); ctx.fill(); ctx.stroke();
+    for (let i = 0; i < 5; i++) {
+      const on = Math.floor(time * 8 + i) % 5 === 0;
+      ctx.fillStyle = on ? '#fff27a' : ['#ff5d8f', '#7CF5C4', '#4cc9f0', '#ffb703', '#c77dff'][i];
+      ctx.beginPath(); ctx.arc((i - 2) * w * 0.36, r * 0.16, r * (on ? 0.12 : 0.09), 0, 6.28); ctx.fill();
+    }
     ctx.restore();
-    text('FOTO', x, y + r + 12, Math.max(10, FS * 0.7), '#ffffff');
+    text('FOTO', x, y + r * 0.75 + 10, Math.max(10, FS * 0.7), '#ffffff');
     return;
   }
   if (b.van || b.kind === 'pack') {
@@ -3475,11 +3517,16 @@ function drawShipArea(time) {
   const p = shipW() / 13, bottom = shipBottom(), top = shipTop(), x = ship.x;
   // colpi
   for (const u of bullets) {
+    const bc = rapidT > 0 ? '#ff9a3c' : tripleT > 0 ? '#ffe066' : '#7fd3ff';
+    const tg = ctx.createLinearGradient(u.x, u.y + 6, u.x - u.vx * 0.05, u.y - u.vy * 0.05);
+    tg.addColorStop(0, bc); tg.addColorStop(1, 'rgba(0,0,0,0)');
+    ctx.strokeStyle = tg; ctx.lineWidth = 4; ctx.lineCap = 'round';
+    ctx.beginPath(); ctx.moveTo(u.x, u.y + 6); ctx.lineTo(u.x - u.vx * 0.05, u.y - u.vy * 0.05); ctx.stroke();
     ctx.fillStyle = '#10182e'; ctx.fillRect(u.x - 4, u.y - 9, 8, 18);
-    ctx.fillStyle = rapidT > 0 ? '#ff9a3c' : tripleT > 0 ? '#ffe066' : '#7fd3ff';
-    ctx.fillRect(u.x - 3, u.y - 8, 6, 16);
+    ctx.fillStyle = bc; ctx.fillRect(u.x - 3, u.y - 8, 6, 16);
     ctx.fillStyle = '#ffffff'; ctx.fillRect(u.x - 1, u.y - 6, 2, 12);
   }
+  ctx.lineCap = 'butt';
   // archi di plasma: fascia luminosa magenta e azzurra con il cuore bianco
   if (arcs.length && mode === 'normal') {
     ctx.save(); ctx.lineCap = 'round';
@@ -3567,13 +3614,33 @@ function draw(time) {
   if (state !== 'title' && state !== 'board') { if (state === 'ascend') ctx.globalAlpha = Math.max(0, 1 - ascT / 1.6); balls.forEach(b => drawBall(b, time)); ctx.globalAlpha = 1; }
   if (state === 'play' || state === 'pause' || state === 'over' || state === 'ascend' || state === 'photo') drawShipArea(time);
   if (state === 'intro') drawIntro(time);
-  particles.forEach(p => { ctx.globalAlpha = Math.max(0, p.life / p.max); ctx.fillStyle = p.color; ctx.fillRect(p.x, p.y, p.size, p.size); });
+  for (const f of fx) {
+    const k = f.t / f.max;
+    if (f.kind === 'flash') { ctx.globalAlpha = 0.9 * (1 - k); ctx.fillStyle = '#ffffff'; ctx.beginPath(); ctx.arc(f.x, f.y, f.r * (1 + k * 0.3), 0, 6.28); ctx.fill(); }
+    else if (f.kind === 'muzzle') { ctx.globalAlpha = 1 - k; ctx.fillStyle = '#fff2a8'; ctx.beginPath(); ctx.ellipse(f.x, f.y, 7 * (1 - k * 0.5), 11 * (1 - k * 0.5), 0, 0, 6.28); ctx.fill(); ctx.fillStyle = '#ffffff'; ctx.beginPath(); ctx.arc(f.x, f.y, 3.5, 0, 6.28); ctx.fill(); }
+    else {
+      const e = 1 - (1 - k) * (1 - k), rr = f.r0 + (f.r1 - f.r0) * e;
+      ctx.globalAlpha = 0.9 * (1 - k); ctx.strokeStyle = f.color; ctx.lineWidth = Math.max(1, 7 * (1 - k)); ctx.beginPath(); ctx.arc(f.x, f.y, rr, 0, 6.28); ctx.stroke();
+      ctx.strokeStyle = '#ffffff'; ctx.lineWidth = Math.max(0.5, 2 * (1 - k)); ctx.beginPath(); ctx.arc(f.x, f.y, rr * 0.92, 0, 6.28); ctx.stroke();
+    }
+  }
+  particles.forEach(p => {
+    const a = Math.max(0, p.life / p.max); ctx.globalAlpha = a;
+    if (p.spark) { ctx.strokeStyle = p.color; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(p.x, p.y); ctx.lineTo(p.x - p.vx * 0.035, p.y - p.vy * 0.035); ctx.stroke(); }
+    else { const sz = p.size * (0.45 + 0.55 * a); ctx.fillStyle = p.color; ctx.fillRect(p.x - sz / 2, p.y - sz / 2, sz, sz); }
+  });
   ctx.globalAlpha = 1;
   floaters.forEach(f => { ctx.globalAlpha = Math.max(0, Math.min(1, f.t)); text(f.text, f.x, f.y, FS * 1.1, f.color); });
   ctx.globalAlpha = 1;
   if (state === 'play' || state === 'pause' || state === 'over' || state === 'ascend' || state === 'travel' || state === 'bonusIntro') {
     drawHUD();
     if (mode === 'bonus' && bonus) drawBonusBox();
+    if (holdT > 0 && state === 'play') {
+      ctx.fillStyle = 'rgba(0,0,0,0.25)'; ctx.fillRect(0, HUD_H, W, groundY() - HUD_H);
+      const f = holdT % 1;
+      text(String(Math.ceil(holdT)), W / 2, H * 0.4, FS * 3.4 * (1 + f * 0.25), '#ffffff');
+      text('PRONTO? SPOSTA IL RAZZO', W / 2, H * 0.4 + FS * 3.6, FS * 0.95, '#7CF5C4');
+    }
     if (slowK < 0.99 && mode === 'normal') {
       // velo ambrato del rallentatore
       ctx.fillStyle = `rgba(255,190,90,${((1 - slowK) / (1 - SLOW_K) * 0.16).toFixed(3)})`; ctx.fillRect(0, HUD_H, W, groundY() - HUD_H);
@@ -3607,7 +3674,8 @@ let last = performance.now();
 function loop(now) {
   const dt = Math.min(0.05, (now - last) / 1000);
   last = now;
-  update(dt);
+  hitCd = Math.max(0, hitCd - dt);
+  if (hitStop > 0) hitStop -= dt; else update(dt);    // istante di fermo quando esplode una sfera grande
   musicTick();
   draw(now / 1000);
   requestAnimationFrame(loop);

@@ -24,7 +24,8 @@ Gioca qui: https://enzocaravano-gk.github.io/nuclio-blaster/
   - pizza a spicchi;
   - furgoncino con i pacchi;
   - teschio (non colpirlo: le sfere piombano a terra);
-  - foto ricordo (esce di rado: i colpi la attraversano, si scatta solo se la raccogli passandoci sotto col razzo).
+  - foto ricordo: di rado, all'improvviso, una navicella con la macchina fotografica attraversa il cielo di lato. Se la colpisci scatta la foto, altrimenti vola via. Dopo la foto il gioco resta fermo 3 secondi col conto alla rovescia, così puoi spostare il razzo prima di ripartire.
+- Esplosioni più curate: lampo bianco, onda del colore della sfera, scintille e schegge; le sfere grandi fermano il gioco per un istante quando esplodono. I colpi hanno una scia luminosa e un lampo alla partenza.
 - **Boss, dopo ogni livello pari (2, 4, 6...):** per ora è la Sfera Madre, una sfera gigante arrabbiata che va avanti e indietro in alto e sgancia sfere.
   - Ha una barra di energia. Ogni colpo toglie 1, ogni ondata dell'arco di plasma 6, la bomba l'8%.
   - Sotto metà si arrabbia: si crepa, sgancia più sfere, lancia raffiche e una sfera rossa veloce mirata sul razzo.
