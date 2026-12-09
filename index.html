@@ -358,6 +358,7 @@ const sfx = {
   shutter: () => { noise(0.05, 3000, 1.2, 0.5); noise(0.08, 1200, 1, 0.4, 0.06); },
   pizza: () => { noise(0.18, 900, 0.8, 0.5); [523, 659, 784].forEach((f, i) => tone(f, 0.1, 'triangle', 0.06, i * 0.06)); },
   slice: () => { tone(R(700, 950), 0.07, 'triangle', 0.05, 0, 300); noise(0.05, 2000, 1.5, 0.25); },
+  meow: () => { tone(880, 0.2, 'triangle', 0.06, 0, -260); tone(700, 0.22, 'triangle', 0.05, 0.22, -220); },
   free: () => { tone(523, 0.1, 'triangle', 0.08); tone(1046, 0.16, 'triangle', 0.08, 0.08); },
   over: () => { [400, 300, 200, 120].forEach((f, i) => tone(f, 0.3, 'sawtooth', 0.06, i * 0.22)); vibrate([80, 60, 200]); },
 };
@@ -1060,6 +1061,51 @@ function spawnSkull() {
   if (!skullSeen) { skullSeen = true; banner = { text: 'ATTENZIONE!', sub: 'NON COLPIRE LA SFERA COL TESCHIO', t: 2.2 }; }
   sfx.skullIn();
 }
+// =====================================================================
+//  NÙ, IL GATTINO — ogni tanto (al massimo ogni 70 secondi), quando la fila a terra comincia a riempirsi,
+//  Nù arriva saltellando dal lato più vicino, porta via con la zampa l'ultima sfera della fila (+1 posto),
+//  saluta e se ne va. Non si comanda e non si colpisce: è un piccolo aiuto di famiglia.
+// =====================================================================
+const NU_GAP = 70;
+let nu = null, nuCd = 0;
+function wantNu() {
+  return !nu && !boss && mode === 'normal' && holdT <= 0 && nuCd >= NU_GAP && landed.length >= 4 && persOk('nu-seduto') && persOk('nu-saluta');
+}
+function startNu() {
+  const tx = landedPos(landed.length - 1).x, dir = tx < W / 2 ? 1 : -1;
+  nu = { x: dir > 0 ? -40 : W + 40, dir, phase: 'in', t: 0, tx };
+  nuCd = 0; sfx.meow();
+}
+function updateNu(dt) {
+  nuCd += dt;
+  if (wantNu()) startNu();
+  if (!nu) return;
+  nu.t += dt;
+  const sp = Math.max(170, W * 0.45);
+  if (nu.phase === 'in') {
+    if (landed.length) nu.tx = landedPos(landed.length - 1).x;
+    nu.x += nu.dir * sp * dt;
+    if ((nu.tx - nu.x) * nu.dir <= 0) { nu.x = nu.tx; nu.phase = 'kick'; nu.t = 0; }
+  } else if (nu.phase === 'kick' && nu.t > 0.35) {
+    if (landed.length) {
+      const p = landedPos(landed.length - 1), l = landed.pop();
+      burst(p.x, p.y, l.color, 16, 260);
+      fx.push({ kind: 'ring', x: p.x, y: p.y, r0: LR, r1: LR * 3, t: 0, max: 0.3, color: l.color });
+      floaters.push({ x: clamp(nu.x, 90, W - 90), y: groundY() - 46, text: 'GRAZIE NÙ! +1 POSTO', t: 1.6, color: '#7CF5C4' });
+      sfx.free();
+    }
+    nu.phase = 'wave'; nu.t = 0;
+  } else if (nu.phase === 'wave' && nu.t > 0.9) { nu.phase = 'out'; nu.dir = -nu.dir; nu.t = 0; sfx.meow(); }
+  else if (nu.phase === 'out') { nu.x += nu.dir * sp * dt; if (nu.x < -60 || nu.x > W + 60) nu = null; }
+}
+function drawNu(time) {
+  const h = Math.max(48, LR * 5), bottom = groundY() + 13 + LR * 2;
+  const walk = nu.phase === 'in' || nu.phase === 'out';
+  const hop = walk ? Math.abs(Math.sin(nu.t * 11)) * h * 0.22 : 0;
+  const n = walk ? 'nu-seduto' : (Math.floor(time * 6) % 2 ? 'nu-saluta' : 'nu-seduto');
+  drawPers(n, nu.x, bottom - hop, h, walk ? nu.dir * 0.12 : 0);
+}
+
 function skullHit(b) {
   balls.splice(balls.indexOf(b), 1);
   burst(b.x, b.y, '#000000', 26, 260); burst(b.x, b.y, '#ff3b3b', 16, 200);
@@ -1222,7 +1268,7 @@ function newGame(startLv) {
   waveT = 0; assist = 1; calmT = 0; combo = 0; bestCombo = 0; queued = [];
   powerCd = 0; plasmaLeft = 0; arcs = []; tripleT = 0; flashT = 0; slowT = 0; slowK = 1; rapidT = 0; rapidCd = 12;
   ship = { x: W / 2, tx: null, v: 0, lives: SHIP_LIVES, inv: 0, fireT: 0.3 }; bullets = [];
-  skullCd = 0; skullSeen = false; pizzaSeen = false; vanSeen = false; camSeen = false; holdT = 0; fx = []; hitStop = 0; camCd = -60; redT = 0; surgeNext = 20; surgeT = -1;
+  skullCd = 0; skullSeen = false; pizzaSeen = false; vanSeen = false; camSeen = false; holdT = 0; nu = null; nuCd = 0; fx = []; hitStop = 0; camCd = -60; redT = 0; surgeNext = 20; surgeT = -1;
   level = startLv || diff().start;
   banner = { text: `LIVELLO ${level}-1`, sub: startLv ? `RIPARTENZA - ${sceneNameFor(level)}` : `${diff().name} - ${sceneNameFor(level)}`, t: 2.4 };
   startIntro();
@@ -1528,6 +1574,7 @@ function endBonus() {
 }
 // si passa al livello dopo (dopo il bonus, il boss o direttamente)
 function nextLevel(msg) {
+  nu = null;
   // prima il viaggio: il razzo decolla, attraversa lo spazio e atterra nella nuova citta
   for (const b of balls) burst(b.x, b.y, b.color, 8, 160);
   balls = []; queued = []; bullets = []; arcs = [];
@@ -1624,6 +1671,15 @@ function drawTravel(time) {
   if (t > TRAV_TOP && t < TRAV_DOWN) {
     const a = t < TRAV_SWAP ? (t - TRAV_TOP) / (TRAV_SWAP - TRAV_TOP) : 1 - (t - TRAV_SWAP) / (TRAV_DOWN - TRAV_SWAP);
     ctx.fillStyle = `rgba(10,12,40,${Math.max(0, Math.min(1, a)).toFixed(2)})`; ctx.fillRect(0, 0, W, H);
+  }
+  // alla partenza Monica e Nù salutano Nuclio dal lato opposto al razzo
+  if (t < TRAV_TOP && ['monica-saluta', 'monica-sorride', 'nu-saluta', 'nu-seduto'].every(persOk)) {
+    const a = Math.max(0, Math.min(1, t * 3, (TRAV_TOP - t) * 1.5)), hM = shipH() * 1.2, hG = hM * 0.55, by = shipBottom();
+    const left = tr.x0 > W / 2, wM = persW('monica-sorride', hM), mx = left ? W * 0.08 + wM / 2 : W * 0.92 - wM / 2;
+    const up = Math.floor(time * 3) % 2;
+    drawPers(up ? 'monica-saluta' : 'monica-sorride', mx, by, hM, 0, a);
+    drawPers(up ? 'nu-seduto' : 'nu-saluta', mx + (left ? 1 : -1) * (wM * 0.5 + persW('nu-seduto', hG) * 0.6), by, hG, 0, a);
+    if (t > 0.3) { ctx.globalAlpha = a; text('CIAO NUCLIO!', clamp(mx, 80, W - 80), by - hM - 12, Math.max(10, FS * 0.7), '#ff8fb0'); ctx.globalAlpha = 1; }
   }
   // nome della citta nuova mentre il razzo scende
   if (t > TRAV_SWAP) { ctx.globalAlpha = Math.min(1, (t - TRAV_SWAP) * 2); text(tr.to, W / 2, H * 0.3, s * 2.2, '#ffe066'); ctx.globalAlpha = 1; }
@@ -1999,6 +2055,7 @@ function update(dt) {
   if (rapidT > 0) { rapidT = Math.max(0, rapidT - realDt); if (rapidT === 0) floaters.push({ x: W / 2, y: H * 0.3, text: 'FUOCO NORMALE', t: 1, color: '#ff9a3c' }); }
   camCd += dt;
   if (wantCam()) spawnCam();
+  updateNu(realDt);
   skullCd += dt;
   if (wantSkull()) spawnSkull();
   // aiuto invisibile (più leggero: ora ci sono i potenziamenti)
@@ -3611,6 +3668,7 @@ function draw(time) {
     g.addColorStop(0, '#ffffff'); g.addColorStop(0.3, shade(l.color, 0.8)); g.addColorStop(1, shade(l.color, 0.4));
     ctx.fillStyle = g; ctx.beginPath(); ctx.arc(x, y, r, 0, 6.28); ctx.fill();
   });
+  if (nu && (state === 'play' || state === 'pause')) drawNu(time);
   if ((state === 'play' || state === 'pause' || state === 'over' || state === 'ascend') && mode === 'normal') drawCannons();
   if (boss && state !== 'title' && state !== 'board') drawBoss(time);
   if (state !== 'title' && state !== 'board') { if (state === 'ascend') ctx.globalAlpha = Math.max(0, 1 - ascT / 1.6); balls.forEach(b => drawBall(b, time)); ctx.globalAlpha = 1; }
