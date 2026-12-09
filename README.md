@@ -14,7 +14,7 @@ Gioca qui: https://enzocaravano-gk.github.io/nuclio-blaster/
 - **Viaggio tra i livelli:** alla fine di ogni livello il razzo decolla col rumore dei motori e sparisce in alto; compare lo sfondo del livello dopo e il razzo scende frenando fino a terra. Appena atterra iniziano a cadere le sfere. Dura circa 4 secondi e si salta toccando lo schermo.
 - **Computer:** usa il mouse oppure le frecce (o A e D) per muoverti, e tieni premuto spazio (o la freccia su, o il clic) per sparare. Su schermi larghi il campo resta stretto come un cabinato da sala giochi (proporzione 3:4), così il razzo va da un lato all'altro in poco tempo. Col tasto V, nel menu o in pausa, scegli la velocità con la tastiera: lenta, media o veloce. Esc o P mettono in pausa.
 - Le sfere che toccano terra riempiono la fila: quando è piena la partita finisce.
-- Se una sfera colpisce la navicella perdi uno dei **3 scudi**, poi hai 2 secondi di invulnerabilità. I razzi rimasti si vedono piccoli sotto il punteggio.
+- Hai **3 razzi**. Se una sfera colpisce il razzo, il razzo esplode con un gran botto: tutte le sfere in campo spariscono (la fila a terra resta), al centro compare «RAZZO DISTRUTTO!» con i razzi che ti restano, poi i pezzi tornano al loro posto, il razzo si ricompone e si riparte («VIA!») con 2 secondi di invulnerabilità. Quando perdi l'ultimo razzo esplode e la partita finisce. I razzi rimasti si vedono piccoli sotto il punteggio; quando ne resta uno solo lampeggia.
 - Spicchi di pizza, pacchi, sferette e potenziamenti si possono anche **raccogliere** passandoci sotto.
 
 ## Cosa c'è (preso da Ball's Rain)
@@ -37,7 +37,7 @@ Gioca qui: https://enzocaravano-gk.github.io/nuclio-blaster/
   - ogni meteora si annuncia mezzo secondo prima con un segnale rosso in alto, e all'altezza del razzo resta sempre un varco libero;
   - la pioggia parte leggera e cresce; negli ultimi 3 secondi c'è il rovescio finale col conto alla rovescia;
   - resisti 20 secondi senza farti colpire: 10 punti al secondo più 300 di premio («PERFETTO!»);
-  - se una meteora ti colpisce non perdi lo scudo, ma il bonus finisce e prendi i punti dei secondi resistiti;
+  - se una meteora ti colpisce non perdi il razzo, ma il bonus finisce e prendi i punti dei secondi resistiti;
   - a ogni bonus le meteore sono un po' più fitte e veloci (e di più a difficoltà più alte).
 
 ## Musica
@@ -53,7 +53,7 @@ Gioca qui: https://enzocaravano-gk.github.io/nuclio-blaster/
 - **Bomba**: fa esplodere tutte le sfere.
 - **Scopa**: libera 2 posti nella fila a terra.
 - **Clessidra** (dal 3° livello): le sfere rallentano per 6 secondi, mentre la navicella resta veloce.
-- **Scudo**: restituisce uno scudo perso.
+- **Razzo in più** (🚀): restituisce un razzo perso.
 - **Fuoco rapido** 🔥 (dal 1° livello, ogni 20-30 secondi): per 15 secondi il razzo spara quasi il doppio più veloce (circa 9 colpi al secondo invece di 5). Si perde subito se il razzo viene colpito o se una sfera tocca terra.
 
 ## Quando la partita finisce
