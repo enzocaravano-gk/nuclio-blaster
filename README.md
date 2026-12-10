@@ -81,6 +81,8 @@ Ogni comparsa viene contata dal contatore anonimo (spazio e sponsor), così a fi
 
 **Statistiche anonime:** il gioco pubblicato manda a un piccolo contatore su Cloudflare (dati in Europa) solo il nome di alcuni momenti: apertura del gioco, partita iniziata, livello raggiunto. Non usa cookie e non salva indirizzi, nomi o codici che riconoscano chi gioca: solo totali per giorno, più paese e tipo di dispositivo delle visite. Dalle 100 partite in su, il totale compare nella schermata iniziale. Se il contatore non risponde il gioco funziona uguale.
 
+**I migliori di sempre:** quando fai un record e scrivi le tue 3 iniziali, il punteggio va anche al contatore, che tiene la classifica di tutti; i 3 migliori si vedono nella schermata iniziale (se c'è posto) e in quella della classifica, sopra i tuoi punteggi. Si salvano solo le 3 iniziali, i punti, il livello, la difficoltà e quanto è durata la partita. La prima volta che apri il gioco aggiornato, i tuoi 3 record già fatti su quel telefono vengono mandati una volta sola. Contro i punteggi finti: il gioco firma ogni punteggio, il contatore scarta quelli impossibili per il tempo giocato (o per il livello, per i record vecchi), ne accetta uno ogni 45 secondi dallo stesso telefono e non conta due volte lo stesso; dal pannello privato si può togliere un punteggio sospetto.
+
 La foto ricordo resta solo sul dispositivo: non viene inviata a nessun server e il gioco non la conserva.
 
 ## Personaggi
