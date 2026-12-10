@@ -2095,7 +2095,7 @@ function levelUp(msg) {
   return { text: `LIVELLO ${level}-1 - ${sceneNameFor(level)}`, sub: msg, t: 3 };
 }
 // =====================================================================
-//  VIAGGIO tra un livello e l'altro (circa 4,5 secondi, si salta toccando lo schermo)
+//  VIAGGIO tra un livello e l'altro (circa 4,5 secondi, si guarda tutto: non si salta)
 //  0-0,5 s motori accesi a terra · 0,5-2 s il razzo sale e sparisce in alto
 //  2-2,6 s si passa allo sfondo del livello dopo · 2,6-4,4 s il razzo scende e frena
 //  quando tocca terra iniziano a cadere le sfere. Per tutto il volo si sente la propulsione.
@@ -2198,7 +2198,6 @@ function drawTravel(time) {
     text(`OFFERTO DA ${lsp.text}`, W / 2, H * 0.3 + s * 2.4, s * 0.8, '#ffffff');
     ctx.globalAlpha = 1;
   }
-  if (t > 0.6 && blinkOn()) { ctx.globalAlpha = 0.6; text(TOUCH ? 'TOCCA PER SALTARE' : 'INVIO PER SALTARE', W / 2, H - (BTN() ? ctrlH() + 16 : 24), s * 0.6, '#ffffff'); ctx.globalAlpha = 1; }
 }
 
 // =====================================================================
@@ -2389,13 +2388,12 @@ canvas.addEventListener('pointerup', e => {
   if (ignoreUp) { ignoreUp = false; return; }
   if (state === 'play') return;
   if (state === 'title') { const r1 = canvas.getBoundingClientRect(), di = diffAt(e.clientX - r1.left, e.clientY - r1.top); if (di >= 0) { setDiff(di); return; } if (TOUCH && onMus(e.clientX - r1.left, e.clientY - r1.top)) { toggleMusic(); return; } if (TOUCH && onSwap(e.clientX - r1.left, e.clientY - r1.top)) { toggleSwap(); return; } }
-  if (state === 'intro') { if (introA > 0.3) endIntro(); return; }
+  if (state === 'intro') return;            // l'animazione iniziale si guarda tutta
   if (state === 'pause') resumePlay();
   else if (state === 'bonusIntro') goBonus();
   else if (state === 'board' && resumeLevel() && onResume(e.clientX - canvas.getBoundingClientRect().left, e.clientY - canvas.getBoundingClientRect().top)) newGame(resumeLevel());
   else if (state === 'title' || state === 'board') newGame();
   else if (state === 'ascend') { if (ascT > 2) endAscend(); }
-  else if (state === 'travel') { if (travel.t > 0.6) endTravel(); }
   else if (state === 'over') handleKey('Enter');
   else if (state === 'initials') { if (initials.length === 3) handleKey('Enter'); else openKeyboard(); }
 });
@@ -2427,7 +2425,7 @@ function handleKey(k) {
     else if (state === 'board' && k === 'Escape') state = 'title';
     return;
   }
-  if (state === 'travel') { if ((k === 'Enter' || k === ' ' || k === 'Escape') && travel.t > 0.6) endTravel(); return; }
+  if (state === 'travel') return;           // atterraggio e ripartenza si guardano tutti
   if (state === 'ascend') { if ((k === 'Enter' || k === ' ' || k === 'Escape') && ascT > 2) endAscend(); return; }
   if (state === 'over') {
     if (overTimer < 1) return;
@@ -2454,7 +2452,7 @@ function handleKey(k) {
     return;
   }
   if (state === 'bonusIntro') { if (k === 'Enter' || k === ' ') goBonus(); return; }
-  if (state === 'intro') { if ((k === 'Enter' || k === ' ' || k === 'Escape') && introA > 0.3) endIntro(); return; }
+  if (state === 'intro') return;
   if (state === 'play' && (k === 'q' || k === 'Q')) { useSpecial('fw'); return; }
   if (state === 'play' && (k === 'e' || k === 'E')) { useSpecial('crazy'); return; }
   if (state === 'pause' && k >= '1' && k <= String(SHOP.length) && buy(+k - 1)) return;
@@ -3602,7 +3600,6 @@ function drawOverlay(time) {
       text(sceneNameFor(level), W / 2, H * 0.2, s * 2.2, '#ffe066');
       text(`LIVELLO ${level}`, W / 2, H * 0.2 + s * 3, s * 1.1, '#7CF5C4');
     }
-    if (t > 0.3 && blinkOn()) text(TOUCH ? 'TOCCA PER SALTARE' : 'INVIO PER SALTARE', W / 2, H * 0.2 + s * 7.4, s * 0.7, '#cccccc');
   }
   if (state === 'pause') {
     ctx.fillStyle = 'rgba(0,0,0,0.6)'; ctx.fillRect(0, 0, W, H);
@@ -3726,7 +3723,7 @@ function drawShipSprite(cx, bottom, p, alpha = 1) {
 // =====================================================================
 //  INTRO: davanti a casa, all'alba, Nuclio da un bacio alla moglie (capelli bianchi) e tra loro
 //  compare un cuoricino; poi sale sul razzo, parte e atterra nel primo livello: inizia l'avventura.
-//  Dura circa 9 secondi; toccando lo schermo (o con Invio) si salta.
+//  Dura circa 9 secondi e si guarda tutta (non si salta).
 // =====================================================================
 const NUCLIO_A = ['..kkkk..', '.kkkkkk.', '.kkksse.', '.kkssss.', '..ssss..', '.rrrrrr.', '.rrrrrr.', '.srrrrs.', '..bbbb..', '.bb..bb.', 'dd....dd'];
 const NUCLIO_B = ['..kkkk..', '.kkkkkk.', '.kkksse.', '.kkssss.', '..ssss..', '.rrrrrr.', '.rrrrrr.', '.srrrrs.', '..bbbb..', '...bb...', '..ddd...'];
