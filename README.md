@@ -24,7 +24,7 @@ Gioca qui: https://enzocaravano-gk.github.io/nuclio-blaster/
 - Spicchi di pizza, pacchi, sferette e potenziamenti si possono anche **raccogliere** passandoci sotto.
 
 ## Cosa c'è (preso da Ball's Rain)
-- Livelli con 4 sottolivelli ciascuno, ognuno con la sua ambientazione. Si parte dal porticciolo (disegnato in pixel-art da una foto, senza persone), poi Salerno, Amsterdam (vista da un ponte: il canale verso il campanile, le case coi frontoni ai due lati, alberi e case galleggianti), Parigi, mare, Roma, montagna, spazio, Giappone e New York.
+- Livelli con 4 sottolivelli ciascuno, ognuno con la sua ambientazione. Si parte dal porticciolo (disegnato in pixel-art da una foto, senza persone), poi Salerno, Parigi, New York, Roma, Amsterdam (vista da un ponte: il canale verso il campanile, le case coi frontoni ai due lati, alberi e case galleggianti), mare, montagna, Giappone e per ultima la Luna.
 - Difficoltà Principiante, Intermedio e Master.
 - Ondate, pioggia di sfere, cannoncini, formazioni, combo e ripartenza dal livello raggiunto.
 - Le sorprese:
@@ -71,7 +71,7 @@ Il gioco è dedicato a Nunzio, al suo coraggio e alla sua voglia di aiutare gli 
 ## Privacy
 La classifica e le scelte restano nel browser (localStorage).
 **Spazi per gli sponsor (attività locali):** si configurano in cima al codice, nell'oggetto `SPONSORS`, e sono discreti:
-- un piccolo **aereo** che ogni tanto (ogni 1-1,5 minuti) attraversa il cielo con uno striscione; se lo colpisci prendi 50 punti (×difficoltà);
+- un piccolo **aereo** che ogni tanto (ogni 1-1,5 minuti) attraversa il cielo con uno striscione; si può colpire solo dopo che lo striscione è entrato tutto nello schermo (così il nome si legge); se lo colpisci prendi 50 punti (×difficoltà);
 - un'**insegna dipinta sullo sfondo**, una per ambientazione, lontana da dove passano il razzo e le sfere: il muro di pietra del porticciolo, una facciata del lungomare di Salerno, una casa di Amsterdam, un palazzo di Parigi, il Colosseo, un grattacielo di New York, la fiancata della barca al mare, la trave della baita in montagna, il portale rosso in Giappone. Con il nome o il logo (cartella `sponsor/`); sul telefono resta abbastanza grande da leggerla e di sera si scurisce insieme allo sfondo;
 - **«OFFERTO DA …»** sotto il nome della città durante il viaggio verso un livello;
 - i **ringraziamenti** in fondo alla schermata finale.

@@ -1275,6 +1275,8 @@ function updatePlane(dt) {
   }
   plane.t += dt; plane.hit = Math.max(0, plane.hit - dt);
   plane.x += plane.dir * Math.max(55, W / 9) * dt;
+  // si può colpire solo dopo che lo striscione è entrato tutto nello schermo (così il nome si legge)
+  if (!plane.seen) { const b = planeBox(); if ((b.x >= 0 && b.x + b.w <= W) || (b.w > W && b.x <= 0 && b.x + b.w >= W)) plane.seen = true; }
   const tail = plane.x - plane.dir * (40 + plane.bw);
   if ((plane.dir > 0 && tail > W + 20) || (plane.dir < 0 && tail < -20)) plane = null;
 }
@@ -1284,7 +1286,7 @@ function planeBox() {
   return { x: Math.min(x1, x2), y: plane.y - 12, w: Math.abs(x1 - x2), h: 24 };
 }
 function planeShot(u, y0) {
-  if (!plane || plane.done) return false;
+  if (!plane || plane.done || !plane.seen) return false;
   const b = planeBox();
   if (u.x < b.x || u.x > b.x + b.w || b.y > y0 || b.y + b.h < u.y) return false;
   plane.done = true; plane.hit = 0.6;
@@ -3059,6 +3061,9 @@ SCENES.unshift(SCENES.pop());
 SCENES.unshift({ name: 'PORTICCIOLO', ground: ['#b8a690', '#2b2830'], draw: scSalerno });
 // poi Amsterdam (3°) e Parigi (4°), e dopo tutti gli altri
 SCENES.splice(2, 0, { name: 'AMSTERDAM', ground: ['#c4b4a0', '#2b2830'], draw: scSalerno }, SCENES.splice(SCENES.findIndex(s => s.name === 'PARIGI'), 1)[0]);
+// ordine definitivo dei livelli: porticciolo, Salerno, Parigi, New York, Roma, poi gli altri e per ultima la Luna
+const ORDINE_SCENE = ['PORTICCIOLO', 'SALERNO', 'PARIGI', 'NEW YORK', 'ROMA', 'AMSTERDAM', 'MARE', 'MONTAGNA', 'GIAPPONE', 'SPAZIO'];
+SCENES.sort((a, b) => ORDINE_SCENE.indexOf(a.name) - ORDINE_SCENE.indexOf(b.name));
 const SFONDI = { 'MARE': 'mare', 'ROMA': 'roma', 'MONTAGNA': 'montagna', 'SPAZIO': 'luna',
   'GIAPPONE': 'giappone', 'NEW YORK': 'new_york', 'PARIGI': 'parigi', 'SALERNO': 'salerno', 'PORTICCIOLO': 'porticciolo', 'AMSTERDAM': 'amsterdam' };
 const SFONDI_IMG = {};
