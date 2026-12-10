@@ -3345,7 +3345,8 @@ function pauseTab() {
   return { x: (a + b) / 2, y: c.top, r: 19 };
 }
 const onPauseTab = (px, py) => { const t = pauseTab(); return !!t && Math.hypot(px - t.x, py - t.y) <= t.r + 10; };
-const onPauseBtn = (px, py) => { const b = pauseBtn(); return Math.hypot(px - b.x, py - b.y) <= b.r + 12 || onPauseTab(px, py); };
+// sul telefono e sul tablet c'è solo la linguetta tra i comandi; il tasto tondo in alto resta al computer
+const onPauseBtn = (px, py) => { if (BTN()) return onPauseTab(px, py); const b = pauseBtn(); return Math.hypot(px - b.x, py - b.y) <= b.r + 12; };
 function drawPauseTab() {
   const t = pauseTab(); if (!t || (state !== 'play' && state !== 'pause')) return;
   ctx.save();
@@ -3358,7 +3359,7 @@ function drawPauseTab() {
   ctx.restore();
 }
 function drawPauseBtn() {
-  if (state !== 'play' && state !== 'pause') return;
+  if (BTN() || (state !== 'play' && state !== 'pause')) return;
   const b = pauseBtn();
   ctx.save();
   ctx.fillStyle = 'rgba(0,0,0,0.5)'; ctx.beginPath(); ctx.arc(b.x, b.y, b.r, 0, 6.28); ctx.fill();
