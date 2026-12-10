@@ -1289,8 +1289,8 @@ function updatePlane(dt) {
 }
 // rettangolo che si può colpire: aereo + striscione
 function planeBox() {
-  const x1 = plane.x + plane.dir * 20, x2 = plane.x - plane.dir * (36 + plane.bw);
-  return { x: Math.min(x1, x2), y: plane.y - 12, w: Math.abs(x1 - x2), h: 24 };
+  const x1 = plane.x + plane.dir * 22, x2 = plane.x - plane.dir * (36 + plane.bw);
+  return { x: Math.min(x1, x2), y: plane.y - 22, w: Math.abs(x1 - x2), h: 36 };
 }
 function planeShot(u, y0) {
   if (!plane || !plane.seen) return false;
@@ -1355,6 +1355,8 @@ function drawCandies() {
     ctx.restore();
   }
 }
+const UFO_IMG = new Image(), UFO_H = 42;
+UFO_IMG.src = 'personaggi/ufo-alieno.png';
 function drawPlane(time) {
   const p = plane, d = p.dir, x = p.x, y = p.y, sp = SP.aereo;
   ctx.save();
@@ -1362,19 +1364,20 @@ function drawPlane(time) {
   const bx = x - d * 36, bw = p.bw, wave = Math.sin(time * 6) * 2;
   const left = d > 0 ? bx - bw : bx;
   ctx.strokeStyle = 'rgba(40,40,40,0.8)'; ctx.lineWidth = 1;
-  ctx.beginPath(); ctx.moveTo(x - d * 14, y); ctx.lineTo(bx, y - 6 + wave); ctx.moveTo(x - d * 14, y); ctx.lineTo(bx, y + 6 + wave); ctx.stroke();
+  const ry = y + 6 + Math.sin(time * 3) * 2;      // la corda parte dal bordo della navicella
+  ctx.beginPath(); ctx.moveTo(x - d * 18, ry); ctx.lineTo(bx, y - 6 + wave); ctx.moveTo(x - d * 18, ry); ctx.lineTo(bx, y + 6 + wave); ctx.stroke();
   ctx.fillStyle = p.hit > 0 && Math.floor(time * 16) % 2 ? '#fff3a8' : '#fffdf5';
   ctx.beginPath(); ctx.moveTo(left, y - 8 + wave); ctx.lineTo(left + bw, y - 8 - wave); ctx.lineTo(left + bw, y + 8 - wave); ctx.lineTo(left, y + 8 + wave); ctx.closePath(); ctx.fill();
   ctx.strokeStyle = sp.color || '#ff4d6d'; ctx.lineWidth = 2; ctx.stroke();
   text(sp.text, left + bw / 2, y + 1, 11, sp.color || '#ff4d6d', 'center', false);
-  // aereo: fusoliera, ala, coda, elica
-  ctx.translate(x, y); ctx.scale(d, 1);
-  ctx.fillStyle = '#e8eef7'; ctx.fillRect(-16, -4, 30, 8);
-  ctx.fillStyle = '#ff4d6d'; ctx.fillRect(-16, -1, 30, 2); ctx.fillRect(-16, -11, 6, 8);
-  ctx.fillStyle = '#c9d2df'; ctx.fillRect(-4, 0, 12, 4); ctx.fillRect(-4, -8, 6, 4);
-  ctx.fillStyle = '#6fd3ff'; ctx.fillRect(6, -3, 4, 3);
-  ctx.fillStyle = '#555'; ctx.fillRect(14, -2, 3, 4);
-  ctx.fillStyle = 'rgba(80,80,80,0.5)'; ctx.fillRect(17, -7 + Math.sin(time * 60) * 2, 2, 14);
+  // l'alieno nella sua navicella (Kenney, CC0): dondola, si inclina verso dove va e trema quando lo colpisci
+  ctx.translate(x, y + Math.sin(time * 3) * 2);
+  ctx.rotate(d * 0.12 + (p.hit > 0 ? Math.sin(time * 70) * 0.25 : 0));
+  if (UFO_IMG.complete && UFO_IMG.naturalWidth) {
+    const h = UFO_H, w = h * UFO_IMG.naturalWidth / UFO_IMG.naturalHeight;
+    ctx.drawImage(UFO_IMG, -w / 2, -h * 0.62, w, h);
+    if (p.hit > 0) { ctx.globalAlpha = 0.45; ctx.globalCompositeOperation = 'lighter'; ctx.drawImage(UFO_IMG, -w / 2, -h * 0.62, w, h); }
+  } else { ctx.fillStyle = '#7fcfa8'; ctx.beginPath(); ctx.ellipse(0, 0, 20, 8, 0, 0, 6.28); ctx.fill(); }
   ctx.restore();
 }
 
