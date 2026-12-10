@@ -2345,7 +2345,11 @@ canvas.addEventListener('pointerdown', e => {
   if (sb) { useSpecial(sb.it.type); ignoreUp = true; return; }
   if (p.y < HUD_H || onPauseBtn(p.x, p.y)) { state = 'pause'; ignoreUp = true; ctrlPtr = {}; return; }   // pulsante pausa o barra in alto
   if (BTN()) {
-    if (p.y < H - ctrlH() - 10) return;          // con i pulsanti si comanda solo dal pannello
+    if (p.y < H - ctrlH() - 10) {                // con i pulsanti si comanda solo dal pannello
+      // un tocco breve sul campo di gioco, lontano dal pannello, mette in pausa (si decide quando il dito si stacca)
+      if (p.y < H - ctrlH() - FIELD_TAP_GAP && !Object.keys(ctrlPtr).length) fieldTap = { id: e.pointerId, x: p.x, y: p.y, t: performance.now() };
+      return;
+    }
     const z = ctrlZone(p.x); if (!z) return;
     ctrlPtr[e.pointerId] = z;
     if (z === 'F') ship.fireT = 0;               // il primo colpo parte subito
@@ -2382,7 +2386,15 @@ canvas.addEventListener('pointermove', e => {
 });
 const endDrag = e => { delete ctrlPtr[e.pointerId]; };
 addEventListener('pointercancel', endDrag);
+// pausa col tocco sul campo: solo se breve, fermo e con nessun dito sui comandi
+const FIELD_TAP_GAP = 70, FIELD_TAP_MS = 280, FIELD_TAP_MOVE = 14;
+let fieldTap = null;
 canvas.addEventListener('pointerup', e => {
+  if (fieldTap && fieldTap.id === e.pointerId) {
+    const p = pt(e), ok = state === 'play' && performance.now() - fieldTap.t < FIELD_TAP_MS && Math.hypot(p.x - fieldTap.x, p.y - fieldTap.y) < FIELD_TAP_MOVE && !Object.keys(ctrlPtr).length;
+    fieldTap = null;
+    if (ok) { state = 'pause'; ctrlPtr = {}; ignoreUp = false; return; }
+  }
   endDrag(e); mouseF = false;
   if (state === 'photo') return;
   if (ignoreUp) { ignoreUp = false; return; }
@@ -3583,7 +3595,7 @@ function drawOverlay(time) {
     });
     const iy = tightUI() ? y + s * 5.6 : by + r0 + s * 4;
     if (!tightUI()) text('PASSA SOTTO SPICCHI, PACCHI E POTENZIAMENTI PER RACCOGLIERLI', W / 2, iy, s * 0.7, '#ffd23f');
-    text(TOUCH ? 'PAUSA: TASTO TRA FRECCE E FUOCO' : 'ESC O P = PAUSA', W / 2, iy + (tightUI() ? 0 : s * 2), s * 0.7, '#ccc');
+    text(TOUCH ? 'TOCCA IL CIELO = PAUSA' : 'ESC O P = PAUSA', W / 2, iy + (tightUI() ? 0 : s * 2), s * 0.7, '#ccc');
     drawDiffButtons(iy + s * 4.6, s);
     if (blinkOn()) text(START, W / 2, iy + s * 8.4, s * 1.1, '#ff8fd8');
     if (!TOUCH) text('C = CLASSIFICA   1 2 3 = DIFFICOLTA', W / 2, iy + s * 10.4, s * 0.7, '#ccc');
