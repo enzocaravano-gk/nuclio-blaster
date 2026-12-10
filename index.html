@@ -2393,7 +2393,6 @@ canvas.addEventListener('pointerup', e => {
   else if (state === 'bonusIntro') goBonus();
   else if (state === 'board' && resumeLevel() && onResume(e.clientX - canvas.getBoundingClientRect().left, e.clientY - canvas.getBoundingClientRect().top)) newGame(resumeLevel());
   else if (state === 'title' || state === 'board') newGame();
-  else if (state === 'ascend') { if (ascT > 2) endAscend(); }
   else if (state === 'over') handleKey('Enter');
   else if (state === 'initials') { if (initials.length === 3) handleKey('Enter'); else openKeyboard(); }
 });
@@ -2426,7 +2425,7 @@ function handleKey(k) {
     return;
   }
   if (state === 'travel') return;           // atterraggio e ripartenza si guardano tutti
-  if (state === 'ascend') { if ((k === 'Enter' || k === ' ' || k === 'Escape') && ascT > 2) endAscend(); return; }
+  if (state === 'ascend') return;           // la scena di fine partita si guarda tutta
   if (state === 'over') {
     if (overTimer < 1) return;
     if (k === 'Enter' || k === ' ') {
@@ -3338,7 +3337,26 @@ function pauseBtn() {
   const top = HUD_H;
   return { x: W - 26, y: top + 26, r: 18 };
 }
-const onPauseBtn = (px, py) => { const b = pauseBtn(); return Math.hypot(px - b.x, py - b.y) <= b.r + 12; };
+// sul telefono anche una linguetta PAUSA sul bordo del pannello comandi, tra le frecce e FUOCO: si raggiunge col pollice
+function pauseTab() {
+  if (!BTN()) return null;
+  const c = ctrlRects(), bs = c.L.s;
+  const a = swapCtrl ? c.F.x + c.F.r : c.R.x + bs / 2, b = swapCtrl ? c.L.x - bs / 2 : c.F.x - c.F.r;
+  return { x: (a + b) / 2, y: c.top, r: 19 };
+}
+const onPauseTab = (px, py) => { const t = pauseTab(); return !!t && Math.hypot(px - t.x, py - t.y) <= t.r + 10; };
+const onPauseBtn = (px, py) => { const b = pauseBtn(); return Math.hypot(px - b.x, py - b.y) <= b.r + 12 || onPauseTab(px, py); };
+function drawPauseTab() {
+  const t = pauseTab(); if (!t || (state !== 'play' && state !== 'pause')) return;
+  ctx.save();
+  ctx.fillStyle = '#0c0c18'; ctx.beginPath(); ctx.arc(t.x, t.y + 3, t.r, 0, 6.28); ctx.fill();
+  ctx.fillStyle = state === 'pause' ? '#3a8a5a' : '#3c3c60'; ctx.beginPath(); ctx.arc(t.x, t.y, t.r, 0, 6.28); ctx.fill();
+  ctx.strokeStyle = '#9a9ac8'; ctx.lineWidth = 2; ctx.stroke();
+  ctx.fillStyle = '#ffffff';
+  if (state === 'pause') { ctx.beginPath(); ctx.moveTo(t.x - 6, t.y - 9); ctx.lineTo(t.x + 9, t.y); ctx.lineTo(t.x - 6, t.y + 9); ctx.fill(); }
+  else { ctx.fillRect(t.x - 8, t.y - 9, 6, 18); ctx.fillRect(t.x + 2, t.y - 9, 6, 18); }
+  ctx.restore();
+}
 function drawPauseBtn() {
   if (state !== 'play' && state !== 'pause') return;
   const b = pauseBtn();
@@ -3564,7 +3582,7 @@ function drawOverlay(time) {
     });
     const iy = tightUI() ? y + s * 5.6 : by + r0 + s * 4;
     if (!tightUI()) text('PASSA SOTTO SPICCHI, PACCHI E POTENZIAMENTI PER RACCOGLIERLI', W / 2, iy, s * 0.7, '#ffd23f');
-    text(TOUCH ? 'TOCCA LA BARRA IN ALTO = PAUSA' : 'ESC O P = PAUSA', W / 2, iy + (tightUI() ? 0 : s * 2), s * 0.7, '#ccc');
+    text(TOUCH ? 'PAUSA: TASTO TRA FRECCE E FUOCO' : 'ESC O P = PAUSA', W / 2, iy + (tightUI() ? 0 : s * 2), s * 0.7, '#ccc');
     drawDiffButtons(iy + s * 4.6, s);
     if (blinkOn()) text(START, W / 2, iy + s * 8.4, s * 1.1, '#ff8fd8');
     if (!TOUCH) text('C = CLASSIFICA   1 2 3 = DIFFICOLTA', W / 2, iy + s * 10.4, s * 0.7, '#ccc');
@@ -4112,7 +4130,6 @@ function drawAscend(time) {
     if (a <= 0.01) return;
     ctx.globalAlpha = a; text(f, W / 2, H * 0.5 + i * s * 1.9, s * 0.85, i === 2 ? '#fff3c4' : '#ffe08a'); ctx.globalAlpha = 1;
   });
-  if (t > 2 && blinkOn()) { ctx.globalAlpha = 0.6; text(TOUCH ? 'TOCCA PER CONTINUARE' : 'INVIO PER CONTINUARE', W / 2, H - (BTN() ? 30 : 24), s * 0.6, '#ffffff'); ctx.globalAlpha = 1; }
 }
 function drawShipArea(time) {
   const p = shipW() / 13, bottom = shipBottom(), top = shipTop(), x = ship.x;
@@ -4179,6 +4196,7 @@ function drawControls() {
     ctx.beginPath(); ctx.moveTo(b.x + d * a, y + b.s / 2); ctx.lineTo(b.x - d * a * 0.8, y + b.s / 2 - a); ctx.lineTo(b.x - d * a * 0.8, y + b.s / 2 + a); ctx.closePath(); ctx.fill();
   }
   drawSpecialBtns();
+  drawPauseTab();
   // FUOCO: grosso bottone rotondo rosso (grigio e spento nel bonus meteore, dove non si spara)
   const f = c.F, on = btnHeld('F') && mode !== 'bonus';
   if (mode === 'bonus' && state === 'play') {

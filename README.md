@@ -9,6 +9,7 @@ Gioca qui: https://enzocaravano-gk.github.io/nuclio-blaster/
 - La navicella è il razzo in pixel-art di sempre, ridisegnato più definito nello stile dei nuovi Nuclio: contorno scuro, luce e ombra, punta e alette azzurre, oblò con la cornice d'oro.
 - La navicella sta in basso e si muove solo a destra e a sinistra. Si spara tenendo premuto: al computer la barra spaziatrice (o la freccia su, o il tasto del mouse), sul telefono il pulsante FUOCO.
 - **Telefono e iPad:** sotto il gioco c'è un pannello con ◀ ▶ e un grosso pulsante FUOCO, da tenere premuto per sparare. Nel bonus FUOCO è spento: le meteore si schivano.
+- **Pausa sul telefono:** oltre al tasto tondo in alto a destra (e alla barra dei punteggi), c'è un tasto PAUSA sul bordo del pannello comandi, tra le frecce e FUOCO, comodo da raggiungere col pollice. Toccandolo di nuovo (o toccando lo schermo) si riprende.
 - **Comandi invertiti:** nel menu e in pausa il pulsante "FUOCO A DESTRA / FUOCO A SINISTRA" sposta FUOCO a sinistra e le frecce a destra, per chi si trova meglio così. La scelta resta salvata.
 - **Monete e negozio:** le monete si guadagnano coi punti (1 ogni 1000 punti a Principiante, ogni 1500 a Intermedio e ogni 2000 a Master, perché lì i punti valgono di più) e con le combo (combo 10: +1, 25: +2, 45: +3, poi +3 ogni 50). Si vedono accanto ai razzi, sotto il punteggio, e valgono solo per la partita in corso. Mettendo in pausa si apre il negozio (col computer anche coi tasti 1-3):
   - 🚀 **Razzo in più** (15 monete): ti ridà subito un razzo perso;
@@ -64,7 +65,7 @@ Gioca qui: https://enzocaravano-gk.github.io/nuclio-blaster/
 
 ## Quando la partita finisce
 
-Dalla punta del razzo sale un raggio di luce calda. Nuclio, diventato angelo con le ali e l'aureola, vola verso il cielo (ogni volta in una delle sei versioni: con la felpa, col pollice in su, con gli occhiali da sole, in meditazione, col pallone, con il joypad), mentre compaiono tre frasi sul suo coraggio. L'animazione dura circa 9 secondi e dopo 2 secondi si può saltare con un tocco. Poi arriva la schermata dei punti.
+Dalla punta del razzo sale un raggio di luce calda. Nuclio, diventato angelo con le ali e l'aureola, vola verso il cielo (ogni volta in una delle sei versioni: con la felpa, col pollice in su, con gli occhiali da sole, in meditazione, col pallone, con il joypad), mentre compaiono tre frasi sul suo coraggio. L'animazione dura circa 9 secondi e si guarda tutta: tocchi e tasti non la interrompono. Poi arriva la schermata dei punti.
 
 Il gioco è dedicato a Nunzio, al suo coraggio e alla sua voglia di aiutare gli altri.
 
