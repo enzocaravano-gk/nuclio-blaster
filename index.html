@@ -3061,8 +3061,8 @@ SCENES.unshift(SCENES.pop());
 SCENES.unshift({ name: 'PORTICCIOLO', ground: ['#b8a690', '#2b2830'], draw: scSalerno });
 // poi Amsterdam (3°) e Parigi (4°), e dopo tutti gli altri
 SCENES.splice(2, 0, { name: 'AMSTERDAM', ground: ['#c4b4a0', '#2b2830'], draw: scSalerno }, SCENES.splice(SCENES.findIndex(s => s.name === 'PARIGI'), 1)[0]);
-// ordine definitivo dei livelli: porticciolo, Salerno, Parigi, New York, Roma, poi gli altri e per ultima la Luna
-const ORDINE_SCENE = ['PORTICCIOLO', 'SALERNO', 'PARIGI', 'NEW YORK', 'ROMA', 'AMSTERDAM', 'MARE', 'MONTAGNA', 'GIAPPONE', 'SPAZIO'];
+// ordine definitivo dei livelli (la Luna per ultima)
+const ORDINE_SCENE = ['PORTICCIOLO', 'SALERNO', 'AMSTERDAM', 'PARIGI', 'NEW YORK', 'GIAPPONE', 'ROMA', 'MARE', 'MONTAGNA', 'SPAZIO'];
 SCENES.sort((a, b) => ORDINE_SCENE.indexOf(a.name) - ORDINE_SCENE.indexOf(b.name));
 const SFONDI = { 'MARE': 'mare', 'ROMA': 'roma', 'MONTAGNA': 'montagna', 'SPAZIO': 'luna',
   'GIAPPONE': 'giappone', 'NEW YORK': 'new_york', 'PARIGI': 'parigi', 'SALERNO': 'salerno', 'PORTICCIOLO': 'porticciolo', 'AMSTERDAM': 'amsterdam' };
