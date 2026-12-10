@@ -1195,7 +1195,8 @@ function buy(i) {
 //   grazie:     i nomi nei ringraziamenti della schermata finale
 //  logo (facoltativo): immagine nella cartella sponsor/, per esempio 'sponsor/pizzeria.png'.
 //  La dedica e la scena dell'angelo restano sempre senza sponsor.
-//  Con ?demo=sponsor nell'indirizzo si vedono gli ESEMPI FINTI qui sotto (da mostrare a chi è interessato).
+//  Finché uno spazio non ha uno sponsor vero, mostra l'ESEMPIO FINTO di SPONSORS_DEMO (che non viene contato).
+//  Con ?demo=sponsor nell'indirizzo si vedono solo gli esempi, e l'aereo arriva dopo pochi secondi.
 // =====================================================================
 const SPONSORS = { aereo: null, insegne: {}, livelli: {}, grazie: [] };
 const SPONSORS_DEMO = {
@@ -1215,8 +1216,14 @@ const SPONSORS_DEMO = {
   grazie: ['PIZZERIA ESEMPIO', 'BAR DEL PORTO', 'GELATERIA ESEMPIO'],
 };
 const SPONSOR_DEMO = /[?&]demo=sponsor/.test(location.search);
-const SP = SPONSOR_DEMO ? SPONSORS_DEMO : SPONSORS;
-const spTrack = (space, sp) => { if (sp && !SPONSOR_DEMO) track(`sponsor-${space}-${sp.id}`); };
+[SPONSORS_DEMO.aereo, ...Object.values(SPONSORS_DEMO.insegne), ...Object.values(SPONSORS_DEMO.livelli)].forEach(e => e.demo = true);
+const SP = SPONSOR_DEMO ? SPONSORS_DEMO : {
+  aereo: SPONSORS.aereo || SPONSORS_DEMO.aereo,
+  insegne: { ...SPONSORS_DEMO.insegne, ...SPONSORS.insegne },
+  livelli: { ...SPONSORS_DEMO.livelli, ...SPONSORS.livelli },
+  grazie: SPONSORS.grazie.length ? SPONSORS.grazie : SPONSORS_DEMO.grazie,
+};
+const spTrack = (space, sp) => { if (sp && !sp.demo) track(`sponsor-${space}-${sp.id}`); };
 const spLogos = {};
 function spLogo(sp) {
   if (!sp || !sp.logo) return null;
@@ -1294,7 +1301,7 @@ function planeShot(u, y0) {
   score += pts; scorePop = 1; sfx.coin();
   burst(u.x, plane.y, '#ffe066', 18, 220); fx.push({ kind: 'ring', x: u.x, y: plane.y, r0: 6, r1: 40, t: 0, max: 0.3, color: '#ffe066' });
   floaters.push({ x: clamp(u.x, 90, W - 90), y: plane.y + 34, text: `+${pts} SALUTI DALL'AEREO!`, t: 1.4, color: '#ffe066' });
-  if (!SPONSOR_DEMO) track(`sponsor-aereo-colpito-${SP.aereo.id}`);
+  if (!SP.aereo.demo) track(`sponsor-aereo-colpito-${SP.aereo.id}`);
   return true;
 }
 function drawPlane(time) {

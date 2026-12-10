@@ -76,7 +76,7 @@ La classifica e le scelte restano nel browser (localStorage).
 - **«OFFERTO DA …»** sotto il nome della città durante il viaggio verso un livello;
 - i **ringraziamenti** in fondo alla schermata finale.
 
-Ogni comparsa viene contata dal contatore anonimo (spazio e sponsor), così a fine mese si sa quante volte è stato visto. La dedica e la scena dell'angelo restano senza sponsor. Per mostrare gli spazi con esempi finti basta aggiungere `?demo=sponsor` all'indirizzo del gioco (gli esempi non vengono contati).
+Ogni comparsa viene contata dal contatore anonimo (spazio e sponsor), così a fine mese si sa quante volte è stato visto. La dedica e la scena dell'angelo restano senza sponsor. Finché uno spazio non ha uno sponsor vero, mostra un esempio finto (per esempio «PIZZERIA ESEMPIO»), che non viene contato. Con `?demo=sponsor` nell'indirizzo si vedono solo gli esempi e l'aereo arriva dopo pochi secondi.
 
 **Statistiche anonime:** il gioco pubblicato manda a un piccolo contatore su Cloudflare (dati in Europa) solo il nome di alcuni momenti: apertura del gioco, partita iniziata, livello raggiunto. Non usa cookie e non salva indirizzi, nomi o codici che riconoscano chi gioca: solo totali per giorno, più paese e tipo di dispositivo delle visite. Dalle 100 partite in su, il totale compare nella schermata iniziale. Se il contatore non risponde il gioco funziona uguale.
 
