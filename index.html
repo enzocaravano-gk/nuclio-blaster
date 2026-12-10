@@ -129,6 +129,12 @@ const GLYPH_SRC = {
   "'":'..#....#...#.......................', '(':'...#...#...#....#....#.....#.....#.',
   ')':'.#.....#.....#....#....#...#...#...',
   'Ù':'.#.....#..#...##...##...##...#.###.',
+  'À':'.#.....#...###.#...#######...##...#',
+  'È':'.#.....#..######....####.#....#####',
+  'É':'...#...#..######....####.#....#####',
+  'Ì':'.#.....#...###...#....#....#...###.',
+  'Ò':'.#.....#...###.#...##...##...#.###.',
+  '·':'.................#.................',
 };
 const GLYPHS = {};
 for (const k in GLYPH_SRC) {
@@ -373,6 +379,7 @@ const sfx = {
     } catch (e) {}
     noise(0.25, 1800, 0.6, 0.12);
   },
+  plane: () => { for (let i = 0; i < 10; i++) tone(95 + (i % 2) * 12, 0.12, 'sawtooth', 0.018, i * 0.1); },
   hurt: () => { noise(0.4, 300, 0.7, 0.7, 0, 'lowpass'); [300, 200, 140].forEach((f, i) => tone(f, 0.15, 'sawtooth', 0.07, i * 0.08)); vibrate([80, 40, 80]); },
   catch: () => { tone(660, 0.06, 'triangle', 0.06); tone(990, 0.08, 'triangle', 0.06, 0.05); },
   shield: () => [523, 784, 1046, 1318].forEach((f, i) => tone(f, 0.12, 'triangle', 0.07, i * 0.07)),
@@ -1179,6 +1186,116 @@ function buy(i) {
   else { stock[it.type]++; shopMsg = { text: `${it.name}: PRONTO ACCANTO ALLE FRECCE`, t: performance.now() }; }
   return true;
 }
+// =====================================================================
+//  SPONSOR — spazi discreti per le attività locali (Salerno). Si cambiano qui, senza toccare il resto:
+//   aereo:      un piccolo aereo che ogni tanto passa in alto con lo striscione; colpirlo dà punti
+//   cartellone: un tabellone sul lungomare, solo nelle ambientazioni elencate in "scene"
+//   livelli:    "OFFERTO DA ..." sotto il nome della città durante il viaggio verso quel livello
+//   grazie:     i nomi nei ringraziamenti della schermata finale
+//  logo (facoltativo): immagine nella cartella sponsor/, per esempio 'sponsor/pizzeria.png'.
+//  La dedica e la scena dell'angelo restano sempre senza sponsor.
+//  Con ?demo=sponsor nell'indirizzo si vedono gli ESEMPI FINTI qui sotto (da mostrare a chi è interessato).
+// =====================================================================
+const SPONSORS = { aereo: null, cartellone: null, livelli: {}, grazie: [] };
+const SPONSORS_DEMO = {
+  aereo: { id: 'esempio-pizzeria', text: 'PIZZERIA ESEMPIO - SALERNO', color: '#ff4d6d' },
+  cartellone: { id: 'esempio-bar', text: 'BAR DEL PORTO', sub: 'CAFFÈ E SFOGLIATELLE', color: '#1d6fa5', scene: ['PORTICCIOLO', 'SALERNO'] },
+  livelli: { 2: { id: 'esempio-gelateria', text: 'GELATERIA ESEMPIO' }, 8: { id: 'esempio-negozio', text: 'NEGOZIO ESEMPIO' } },
+  grazie: ['PIZZERIA ESEMPIO', 'BAR DEL PORTO', 'GELATERIA ESEMPIO'],
+};
+const SPONSOR_DEMO = /[?&]demo=sponsor/.test(location.search);
+const SP = SPONSOR_DEMO ? SPONSORS_DEMO : SPONSORS;
+const spTrack = (space, sp) => { if (sp && !SPONSOR_DEMO) track(`sponsor-${space}-${sp.id}`); };
+const spLogos = {};
+function spLogo(sp) {
+  if (!sp || !sp.logo) return null;
+  if (!spLogos[sp.logo]) { const im = new Image(); im.src = sp.logo; spLogos[sp.logo] = im; }
+  const im = spLogos[sp.logo]; return im.complete && im.naturalWidth ? im : null;
+}
+const billboardOn = lv => SP.cartellone && (SP.cartellone.scene || []).includes(sceneNameFor(lv));
+function sponsorLevelStart(lv) { if (billboardOn(lv)) spTrack('cartellone', SP.cartellone); }
+
+// ---------- l'aereo con lo striscione ----------
+const PLANE_GAP = [60, 95];
+let plane = null, planeCd = 0;
+function updatePlane(dt) {
+  if (!SP.aereo) return;
+  if (!plane) {
+    planeCd -= dt;
+    if (planeCd <= 0 && !boss && mode === 'normal') {
+      const dir = Math.random() < 0.5 ? 1 : -1, bw = textW(SP.aereo.text, 11) + 22;
+      const pb = pauseBtn();
+      plane = { dir, x: dir > 0 ? -60 : W + 60, y: Math.max(HUD_H + 26, pb.y + pb.r + 22), bw, t: 0, hit: 0, done: false };
+      planeCd = R(PLANE_GAP[0], PLANE_GAP[1]);
+      sfx.plane(); spTrack('aereo', SP.aereo);
+    }
+    return;
+  }
+  plane.t += dt; plane.hit = Math.max(0, plane.hit - dt);
+  plane.x += plane.dir * Math.max(55, W / 9) * dt;
+  const tail = plane.x - plane.dir * (40 + plane.bw);
+  if ((plane.dir > 0 && tail > W + 20) || (plane.dir < 0 && tail < -20)) plane = null;
+}
+// rettangolo che si può colpire: aereo + striscione
+function planeBox() {
+  const x1 = plane.x + plane.dir * 20, x2 = plane.x - plane.dir * (36 + plane.bw);
+  return { x: Math.min(x1, x2), y: plane.y - 12, w: Math.abs(x1 - x2), h: 24 };
+}
+function planeShot(u, y0) {
+  if (!plane || plane.done) return false;
+  const b = planeBox();
+  if (u.x < b.x || u.x > b.x + b.w || b.y > y0 || b.y + b.h < u.y) return false;
+  plane.done = true; plane.hit = 0.6;
+  const pts = withDiff(50);
+  score += pts; scorePop = 1; sfx.coin();
+  burst(u.x, plane.y, '#ffe066', 18, 220); fx.push({ kind: 'ring', x: u.x, y: plane.y, r0: 6, r1: 40, t: 0, max: 0.3, color: '#ffe066' });
+  floaters.push({ x: clamp(u.x, 90, W - 90), y: plane.y + 34, text: `+${pts} SALUTI DALL'AEREO!`, t: 1.4, color: '#ffe066' });
+  if (!SPONSOR_DEMO) track(`sponsor-aereo-colpito-${SP.aereo.id}`);
+  return true;
+}
+function drawPlane(time) {
+  const p = plane, d = p.dir, x = p.x, y = p.y, sp = SP.aereo;
+  ctx.save();
+  // striscione (ondeggia un po') e corda
+  const bx = x - d * 36, bw = p.bw, wave = Math.sin(time * 6) * 2;
+  const left = d > 0 ? bx - bw : bx;
+  ctx.strokeStyle = 'rgba(40,40,40,0.8)'; ctx.lineWidth = 1;
+  ctx.beginPath(); ctx.moveTo(x - d * 14, y); ctx.lineTo(bx, y - 6 + wave); ctx.moveTo(x - d * 14, y); ctx.lineTo(bx, y + 6 + wave); ctx.stroke();
+  ctx.fillStyle = p.hit > 0 && Math.floor(time * 16) % 2 ? '#fff3a8' : '#fffdf5';
+  ctx.beginPath(); ctx.moveTo(left, y - 8 + wave); ctx.lineTo(left + bw, y - 8 - wave); ctx.lineTo(left + bw, y + 8 - wave); ctx.lineTo(left, y + 8 + wave); ctx.closePath(); ctx.fill();
+  ctx.strokeStyle = sp.color || '#ff4d6d'; ctx.lineWidth = 2; ctx.stroke();
+  text(sp.text, left + bw / 2, y + 1, 11, sp.color || '#ff4d6d', 'center', false);
+  // aereo: fusoliera, ala, coda, elica
+  ctx.translate(x, y); ctx.scale(d, 1);
+  ctx.fillStyle = '#e8eef7'; ctx.fillRect(-16, -4, 30, 8);
+  ctx.fillStyle = '#ff4d6d'; ctx.fillRect(-16, -1, 30, 2); ctx.fillRect(-16, -11, 6, 8);
+  ctx.fillStyle = '#c9d2df'; ctx.fillRect(-4, 0, 12, 4); ctx.fillRect(-4, -8, 6, 4);
+  ctx.fillStyle = '#6fd3ff'; ctx.fillRect(6, -3, 4, 3);
+  ctx.fillStyle = '#555'; ctx.fillRect(14, -2, 3, 4);
+  ctx.fillStyle = 'rgba(80,80,80,0.5)'; ctx.fillRect(17, -7 + Math.sin(time * 60) * 2, 2, 14);
+  ctx.restore();
+}
+
+// ---------- il cartellone sul lungomare ----------
+function drawBillboard(time) {
+  const sp = SP.cartellone, bw = Math.min(124, W * 0.32), bh = bw * 0.42, gy = groundY();
+  const x = W - bw - 10, top = gy - 14 - bh;
+  ctx.save();
+  ctx.fillStyle = '#3b3b44'; ctx.fillRect(x + bw * 0.18, top + bh, 3, 14); ctx.fillRect(x + bw * 0.8, top + bh, 3, 14);
+  ctx.fillStyle = '#2a2a33'; roundRect(x - 3, top - 3, bw + 6, bh + 6, 4); ctx.fill();
+  const im = spLogo(sp);
+  ctx.fillStyle = sp.color || '#1d6fa5'; ctx.fillRect(x, top, bw, bh);
+  if (im) { const k = Math.min(bw / im.naturalWidth, bh / im.naturalHeight); ctx.drawImage(im, x + (bw - im.naturalWidth * k) / 2, top + (bh - im.naturalHeight * k) / 2, im.naturalWidth * k, im.naturalHeight * k); }
+  else {
+    const fs = Math.min(12, (bw - 10) / (sp.text.length * 0.86));
+    text(sp.text, x + bw / 2, top + bh * (sp.sub ? 0.38 : 0.5), fs, '#ffffff');
+    if (sp.sub) text(sp.sub, x + bw / 2, top + bh * 0.74, Math.min(8, (bw - 10) / (sp.sub.length * 0.86)), '#ffe066', 'center', false);
+  }
+  // di sera si accende una lucina sopra il tabellone
+  if (bg.stars > 0.3) { ctx.fillStyle = `rgba(255,240,180,${(0.15 * bg.stars).toFixed(2)})`; ctx.fillRect(x, top, bw, bh); ctx.fillStyle = '#fff3a8'; ctx.fillRect(x + bw / 2 - 6, top - 6, 12, 3); }
+  ctx.restore();
+}
+
 // ---------- missili speciali comprati nel negozio ----------
 let missiles = [];
 const specialOk = () => state === 'play' && mode === 'normal' && !wreck && holdT <= 0;
@@ -1574,9 +1691,9 @@ function newGame(startLv) {
   waveT = 0; assist = 1; calmT = 0; combo = 0; bestCombo = 0; queued = [];
   powerCd = 0; plasmaLeft = 0; arcs = []; tripleT = 0; flashT = 0; slowT = 0; slowK = 1; rapidT = 0; rapidCd = 12;
   ship = { x: W / 2, tx: null, v: 0, lives: SHIP_LIVES, inv: 0, fireT: 0.3 }; bullets = [];
-  skullCd = 0; skullSeen = false; pizzaSeen = false; vanSeen = false; camSeen = false; holdT = 0; nu = null; nuCd = 0; wreck = null; coins = 0; coinNext = coinStep(); coinTip = false; stock = { fw: 0, crazy: 0 }; missiles = []; shopMsg = null; fx = []; hitStop = 0; camCd = -60; redT = 0; surgeNext = 20; surgeT = -1;
+  skullCd = 0; skullSeen = false; pizzaSeen = false; vanSeen = false; camSeen = false; holdT = 0; nu = null; nuCd = 0; wreck = null; coins = 0; coinNext = coinStep(); coinTip = false; stock = { fw: 0, crazy: 0 }; missiles = []; shopMsg = null; plane = null; planeCd = SPONSOR_DEMO ? 8 : R(25, 45); fx = []; hitStop = 0; camCd = -60; redT = 0; surgeNext = 20; surgeT = -1;
   level = startLv || diff().start;
-  track('partita'); track('livello-' + level);
+  track('partita'); track('livello-' + level); sponsorLevelStart(level);
   banner = { text: `LIVELLO ${level}-1`, sub: startLv ? `RIPARTENZA - ${sceneNameFor(level)}` : `${diff().name} - ${sceneNameFor(level)}`, t: 2.4 };
   startIntro();
 }
@@ -1882,7 +1999,7 @@ function endBonus() {
 }
 // si passa al livello dopo (dopo il bonus, il boss o direttamente)
 function nextLevel(msg) {
-  nu = null; wreck = null; missiles = [];
+  nu = null; wreck = null; missiles = []; plane = null;
   // prima il viaggio: il razzo decolla, attraversa lo spazio e atterra nella nuova citta
   for (const b of balls) burst(b.x, b.y, b.color, 8, 160);
   balls = []; queued = []; bullets = []; arcs = [];
@@ -1891,7 +2008,7 @@ function nextLevel(msg) {
 }
 function levelUp(msg) {
   level++; sub = 1; cleared = 0; spawnTimer = 1.5; waveT = 0;
-  track('livello-' + level);
+  track('livello-' + level); sponsorLevelStart(level);
   if (NOVITA[level]) msg += ' · ' + NOVITA[level];
   return { text: `LIVELLO ${level}-1 - ${sceneNameFor(level)}`, sub: msg, t: 3 };
 }
@@ -1992,6 +2109,13 @@ function drawTravel(time) {
   }
   // nome della citta nuova mentre il razzo scende
   if (t > TRAV_SWAP) { ctx.globalAlpha = Math.min(1, (t - TRAV_SWAP) * 2); text(tr.to, W / 2, H * 0.3, s * 2.2, '#ffe066'); ctx.globalAlpha = 1; }
+  const lsp = SP.livelli[level + (tr.switched ? 0 : 1)];
+  if (lsp && t > TRAV_SWAP + 0.3) {
+    if (!tr.spSeen) { tr.spSeen = true; spTrack('livello', lsp); }
+    ctx.globalAlpha = Math.min(1, (t - TRAV_SWAP - 0.3) * 2);
+    text(`OFFERTO DA ${lsp.text}`, W / 2, H * 0.3 + s * 2.4, s * 0.8, '#ffffff');
+    ctx.globalAlpha = 1;
+  }
   if (t > 0.6 && blinkOn()) { ctx.globalAlpha = 0.6; text(TOUCH ? 'TOCCA PER SALTARE' : 'INVIO PER SALTARE', W / 2, H - (BTN() ? ctrlH() + 16 : 24), s * 0.6, '#ffffff'); ctx.globalAlpha = 1; }
 }
 
@@ -2342,6 +2466,7 @@ function update(dt) {
   if (holdT > 0) { holdT = Math.max(0, holdT - dt); return; }   // dopo la foto tutto resta fermo per 3 secondi
   if (mode === 'bonus') { updateBonus(dt); return; }
   if (missiles.length) { updateMissiles(dt); if (state !== 'play') return; }
+  updatePlane(dt);
 
   // clessidra: per qualche secondo tutto il gioco rallenta (passaggio morbido); il suo timer e quello della spada vanno a tempo vero
   const realDt = dt;
@@ -2461,6 +2586,8 @@ function updateShip(dt) {
       bullets.splice(bullets.indexOf(u), 1);
       hitBall(best);
       if (state !== 'play') return;
+    } else if (planeShot(u, y0)) {
+      bullets.splice(bullets.indexOf(u), 1);
     } else if (boss && boss.enter <= 0 && !boss.dead && Math.hypot(u.x - boss.x, u.y - boss.y) < bossR()) {
       bullets.splice(bullets.indexOf(u), 1);
       burst(u.x, u.y, '#ffffff', 4, 120); fx.push({ kind: 'ring', x: u.x, y: u.y, r0: 3, r1: 16, t: 0, max: 0.15, color: '#ffffff' });
@@ -3405,6 +3532,7 @@ function drawOverlay(time) {
     text(`${score}`, W / 2, H * 0.26 + s * 6, s * 3.2, '#ffe066');
     text('PUNTI', W / 2, H * 0.26 + s * 9, s, '#fff');
     text(`SFERE ${poppedCount}   LIVELLO ${level}-${sub}   COMBO ${bestCombo}`, W / 2, H * 0.26 + s * 12, s * 0.75, '#fff');
+    if (SP.grazie.length) text('GRAZIE A: ' + SP.grazie.join(' · '), W / 2, H - ctrlH() - s * 1.6, s * 0.6, '#cccccc');
     if (resumeLevel()) text(`DOPO POTRAI RIPARTIRE DAL LIVELLO ${resumeLevel()}`, W / 2, H * 0.26 + s * 13.8, s * 0.7, '#7CF5C4');
     if (overTimer > 1 && blinkOn()) text(qualifies(score) ? 'NUOVO RECORD! TOCCA' : (TOUCH ? 'TOCCA PER CONTINUARE' : 'PREMI INVIO'), W / 2, H * 0.26 + s * 15.5, s * 1.1, '#7CF5C4');
   }
@@ -3985,6 +4113,7 @@ function draw(time) {
   ctx.save();
   if (shake > 0) ctx.translate((Math.random() - .5) * shake, (Math.random() - .5) * shake);
   drawBackdrop(time);
+  if (billboardOn(level) && mode === 'normal' && ['play', 'pause', 'over', 'photo'].includes(state)) drawBillboard(time);
   // posti della fila a terra: cerchi vuoti, così si vede quanti ne restano
   if (state === 'play' || state === 'pause' || state === 'over' || state === 'ascend' || state === 'travel' || state === 'bonusIntro' || (state === 'intro' && introA >= I_SWAP)) {
     ctx.strokeStyle = 'rgba(255,255,255,0.35)'; ctx.lineWidth = 2;
@@ -4004,6 +4133,7 @@ function draw(time) {
   if (state !== 'title' && state !== 'board') { if (state === 'ascend') ctx.globalAlpha = Math.max(0, 1 - ascT / 1.6); balls.forEach(b => drawBall(b, time)); ctx.globalAlpha = 1; }
   if (state === 'play' || state === 'pause' || state === 'over' || state === 'ascend' || state === 'photo') drawShipArea(time);
   if (missiles.length && (state === 'play' || state === 'pause')) drawMissiles(time);
+  if (plane && (state === 'play' || state === 'pause')) drawPlane(time);
   if (state === 'intro') drawIntro(time);
   for (const f of fx) {
     const k = f.t / f.max;

@@ -70,6 +70,14 @@ Il gioco è dedicato a Nunzio, al suo coraggio e alla sua voglia di aiutare gli 
 
 ## Privacy
 La classifica e le scelte restano nel browser (localStorage).
+**Spazi per gli sponsor (attività locali):** si configurano in cima al codice, nell'oggetto `SPONSORS`, e sono discreti:
+- un piccolo **aereo** che ogni tanto (ogni 1-1,5 minuti) attraversa il cielo con uno striscione; se lo colpisci prendi 50 punti (×difficoltà);
+- un **cartellone** sul lungomare nelle ambientazioni scelte (per esempio porticciolo e Salerno), con testo o logo (cartella `sponsor/`);
+- **«OFFERTO DA …»** sotto il nome della città durante il viaggio verso un livello;
+- i **ringraziamenti** in fondo alla schermata finale.
+
+Ogni comparsa viene contata dal contatore anonimo (spazio e sponsor), così a fine mese si sa quante volte è stato visto. La dedica e la scena dell'angelo restano senza sponsor. Per mostrare gli spazi con esempi finti basta aggiungere `?demo=sponsor` all'indirizzo del gioco (gli esempi non vengono contati).
+
 **Statistiche anonime:** il gioco pubblicato manda a un piccolo contatore su Cloudflare (dati in Europa) solo il nome di alcuni momenti: apertura del gioco, partita iniziata, livello raggiunto. Non usa cookie e non salva indirizzi, nomi o codici che riconoscano chi gioca: solo totali per giorno, più paese e tipo di dispositivo delle visite. Dalle 100 partite in su, il totale compare nella schermata iniziale. Se il contatore non risponde il gioco funziona uguale.
 
 La foto ricordo resta solo sul dispositivo: non viene inviata a nessun server e il gioco non la conserva.
