@@ -1293,22 +1293,28 @@ function planeBox() {
   return { x: Math.min(x1, x2), y: plane.y - 12, w: Math.abs(x1 - x2), h: 24 };
 }
 function planeShot(u, y0) {
-  if (!plane || plane.done || !plane.seen) return false;
+  if (!plane || !plane.seen) return false;
   const b = planeBox();
   if (u.x < b.x || u.x > b.x + b.w || b.y > y0 || b.y + b.h < u.y) return false;
-  plane.done = true; plane.hit = 0.6;
-  // il regalo dello sponsor: dallo striscione escono caramelle che scendono piano; ognuna colpita dà punti
-  const bx = planeBox();
-  for (let i = 0; i < CANDY_N; i++) candies.push({ x: clamp(bx.x + R(0.15, 0.85) * bx.w, 16, W - 16), y: plane.y + 6, vx: R(-70, 70), vy: R(-170, -60), rot: R(0, 6.28), spin: R(-4, 4), em: CANDY_EM[(i + Math.floor(Math.random() * 6)) % CANDY_EM.length], t: 0 });
-  const pts = withDiff(50);
-  score += pts; scorePop = 1; sfx.coin();
-  burst(u.x, plane.y, '#ffe066', 18, 220); fx.push({ kind: 'ring', x: u.x, y: plane.y, r0: 6, r1: 40, t: 0, max: 0.3, color: '#ffe066' });
-  floaters.push({ x: W / 2, y: plane.y + 34, text: `+${pts} CARAMELLE!`, t: 1.6, color: '#ffe066' });
-  if (!SP.aereo.demo) track(`sponsor-aereo-colpito-${SP.aereo.id}`);
+  // ogni colpo sullo striscione fa uscire una caramella, per tutto il tempo che lo colpisci (con un tetto per aereo)
+  plane.hit = 0.15;
+  if ((plane.given || 0) < CANDY_MAX && candies.length < CANDY_ON_SCREEN) {
+    plane.given = (plane.given || 0) + 1;
+    candies.push({ x: clamp(u.x + R(-10, 10), 16, W - 16), y: plane.y + 6, vx: R(-70, 70), vy: R(-170, -60), rot: R(0, 6.28), spin: R(-4, 4), em: CANDY_EM[Math.floor(Math.random() * CANDY_EM.length)], t: 0 });
+  }
+  burst(u.x, plane.y, '#ffe066', 6, 140);
+  if (!plane.first) {                         // il primo colpo dà il bonus dell'aereo e viene contato
+    plane.first = true;
+    const pts = withDiff(50);
+    score += pts; scorePop = 1; sfx.coin();
+    fx.push({ kind: 'ring', x: u.x, y: plane.y, r0: 6, r1: 40, t: 0, max: 0.3, color: '#ffe066' });
+    floaters.push({ x: W / 2, y: plane.y + 34, text: `+${pts} CARAMELLE!`, t: 1.6, color: '#ffe066' });
+    if (!SP.aereo.demo) track(`sponsor-aereo-colpito-${SP.aereo.id}`);
+  }
   return true;
 }
 // ---------- caramelle regalo ----------
-const CANDY_N = 6, CANDY_EM = [['#ff4fa3', '#ffd1e8'], ['#ffd23f', '#fff4c2'], ['#4fc3ff', '#d6f2ff'], ['#7be07b', '#e0ffe0'], ['#b57bff', '#efe0ff'], ['#ff8a3d', '#ffe0c8']];
+const CANDY_MAX = 30, CANDY_ON_SCREEN = 18, CANDY_EM = [['#ff4fa3', '#ffd1e8'], ['#ffd23f', '#fff4c2'], ['#4fc3ff', '#d6f2ff'], ['#7be07b', '#e0ffe0'], ['#b57bff', '#efe0ff'], ['#ff8a3d', '#ffe0c8']];
 let candies = [];
 function updateCandies(dt) {
   const gy = groundY();
@@ -1329,7 +1335,8 @@ function takeCandy(c, byShip) {
   floaters.push({ x: c.x, y: c.y - 10, text: `+${pts}`, t: 0.9, color: '#ff8fd8' });
 }
 function candyShot(u, y0) {
-  for (const c of candies) if (Math.abs(c.x - u.x) < 24 && c.y - 18 < y0 && c.y + 18 > u.y) { takeCandy(c, false); return true; }
+  // appena uscite le caramelle non si colpiscono, così i colpi continuano ad arrivare allo striscione
+  for (const c of candies) if (c.t > 0.6 && Math.abs(c.x - u.x) < 24 && c.y - 18 < y0 && c.y + 18 > u.y) { takeCandy(c, false); return true; }
   return false;
 }
 function drawCandies() {
