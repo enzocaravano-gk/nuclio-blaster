@@ -1549,6 +1549,22 @@ function updateArcs(dt) {
   }
 }
 function miniLife() { return Math.max(1.8, 3.2 - (level - 1) * 0.25); }
+// ---------- contatore anonimo (Cloudflare, dati in Europa) ----------
+// Manda solo il nome di un evento ("visita", "partita", "livello-3"): niente cookie, nomi o codici personali.
+// Funziona solo sul sito pubblicato (o con ?stats=1 per una prova); se non risponde il gioco va avanti uguale.
+const STATS_URL = 'https://nuclio-contatore.enzocaravano.workers.dev';
+const STATS_ON = location.hostname === 'enzocaravano-gk.github.io' || /[?&]stats=1/.test(location.search);
+let playsTotal = 0;
+function track(ev) {
+  if (!STATS_ON) return;
+  try { fetch(`${STATS_URL}/e?n=${encodeURIComponent(ev)}` + (ev === 'visita' ? '&d=' + (TOUCH ? 't' : 'c') : ''), { method: 'POST', keepalive: true }).catch(() => {}); } catch (e) {}
+}
+function loadTotal() {
+  if (!STATS_ON) return;
+  fetch(STATS_URL + '/totale').then(r => r.json()).then(j => { playsTotal = j.partite || 0; }).catch(() => {});
+}
+const thousands = n => String(n).replace(/\B(?=(\d{3})+(?!\d))/g, '.');
+track('visita'); loadTotal();
 function newGame(startLv) {
   if (travel) engineStop(travel.eng);
   travel = null;
@@ -1560,6 +1576,7 @@ function newGame(startLv) {
   ship = { x: W / 2, tx: null, v: 0, lives: SHIP_LIVES, inv: 0, fireT: 0.3 }; bullets = [];
   skullCd = 0; skullSeen = false; pizzaSeen = false; vanSeen = false; camSeen = false; holdT = 0; nu = null; nuCd = 0; wreck = null; coins = 0; coinNext = coinStep(); coinTip = false; stock = { fw: 0, crazy: 0 }; missiles = []; shopMsg = null; fx = []; hitStop = 0; camCd = -60; redT = 0; surgeNext = 20; surgeT = -1;
   level = startLv || diff().start;
+  track('partita'); track('livello-' + level);
   banner = { text: `LIVELLO ${level}-1`, sub: startLv ? `RIPARTENZA - ${sceneNameFor(level)}` : `${diff().name} - ${sceneNameFor(level)}`, t: 2.4 };
   startIntro();
 }
@@ -1874,6 +1891,7 @@ function nextLevel(msg) {
 }
 function levelUp(msg) {
   level++; sub = 1; cleared = 0; spawnTimer = 1.5; waveT = 0;
+  track('livello-' + level);
   if (NOVITA[level]) msg += ' · ' + NOVITA[level];
   return { text: `LIVELLO ${level}-1 - ${sceneNameFor(level)}`, sub: msg, t: 3 };
 }
@@ -3338,6 +3356,8 @@ function drawOverlay(time) {
     if (!TOUCH) text('C = CLASSIFICA   1 2 3 = DIFFICOLTA', W / 2, iy + s * 10.4, s * 0.7, '#ccc');
     if (!TOUCH) text(`V = VELOCITA TASTIERA: ${keySpeed().name}   M = MUSICA: ${musicOn ? 'SI' : 'NO'}`, W / 2, iy + s * 12, s * 0.7, '#7fd3ff');
     if (TOUCH) drawMusicBtn(Math.min(iy + s * 11, H - s * 1.6), s); else musRect = swapRect = null;
+    // quante partite sono state giocate in tutto (dal contatore anonimo), appena ce ne sono abbastanza
+    if (playsTotal >= 100) text(`GIÀ ${thousands(playsTotal)} PARTITE GIOCATE`, W / 2, Math.min(iy + s * (TOUCH ? 13.2 : 13.8), H - s * 0.8), s * 0.75, '#7CF5C4');
   }
   if (state === 'bonusIntro') {
     ctx.fillStyle = `rgba(0,0,0,${Math.min(0.65, introT * 1.5).toFixed(2)})`; ctx.fillRect(0, 0, W, H);

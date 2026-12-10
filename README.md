@@ -70,6 +70,8 @@ Il gioco è dedicato a Nunzio, al suo coraggio e alla sua voglia di aiutare gli 
 
 ## Privacy
 La classifica e le scelte restano nel browser (localStorage).
+**Statistiche anonime:** il gioco pubblicato manda a un piccolo contatore su Cloudflare (dati in Europa) solo il nome di alcuni momenti: apertura del gioco, partita iniziata, livello raggiunto. Non usa cookie e non salva indirizzi, nomi o codici che riconoscano chi gioca: solo totali per giorno, più paese e tipo di dispositivo delle visite. Dalle 100 partite in su, il totale compare nella schermata iniziale. Se il contatore non risponde il gioco funziona uguale.
+
 La foto ricordo resta solo sul dispositivo: non viene inviata a nessun server e il gioco non la conserva.
 
 ## Personaggi
