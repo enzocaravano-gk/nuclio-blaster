@@ -1189,17 +1189,28 @@ function buy(i) {
 // =====================================================================
 //  SPONSOR — spazi discreti per le attività locali (Salerno). Si cambiano qui, senza toccare il resto:
 //   aereo:      un piccolo aereo che ogni tanto passa in alto con lo striscione; colpirlo dà punti
-//   cartellone: un tabellone sul lungomare, solo nelle ambientazioni elencate in "scene"
+//   insegne:    una piccola insegna dipinta sullo sfondo (muro, facciata, barca...), una per ambientazione:
+//               il posto è scelto in INSEGNA_POSTI, lontano da dove passano il razzo e le sfere a terra
 //   livelli:    "OFFERTO DA ..." sotto il nome della città durante il viaggio verso quel livello
 //   grazie:     i nomi nei ringraziamenti della schermata finale
 //  logo (facoltativo): immagine nella cartella sponsor/, per esempio 'sponsor/pizzeria.png'.
 //  La dedica e la scena dell'angelo restano sempre senza sponsor.
 //  Con ?demo=sponsor nell'indirizzo si vedono gli ESEMPI FINTI qui sotto (da mostrare a chi è interessato).
 // =====================================================================
-const SPONSORS = { aereo: null, cartellone: null, livelli: {}, grazie: [] };
+const SPONSORS = { aereo: null, insegne: {}, livelli: {}, grazie: [] };
 const SPONSORS_DEMO = {
   aereo: { id: 'esempio-pizzeria', text: 'PIZZERIA ESEMPIO - SALERNO', color: '#ff4d6d' },
-  cartellone: { id: 'esempio-bar', text: 'BAR DEL PORTO', sub: 'CAFFÈ E SFOGLIATELLE', color: '#1d6fa5', scene: ['PORTICCIOLO', 'SALERNO'] },
+  insegne: {
+    'PORTICCIOLO': { id: 'esempio-bar', text: 'BAR DEL PORTO', color: '#1d6fa5' },
+    'SALERNO': { id: 'esempio-pizzeria', text: 'PIZZERIA ESEMPIO', color: '#b3261e' },
+    'AMSTERDAM': { id: 'esempio-fiori', text: 'FIORAIO ESEMPIO', color: '#2e7d32' },
+    'PARIGI': { id: 'esempio-pasticceria', text: 'PASTICCERIA ESEMPIO', color: '#8e3b8e' },
+    'ROMA': { id: 'esempio-libreria', text: 'LIBRERIA ESEMPIO', color: '#6d4c2f' },
+    'NEW YORK': { id: 'esempio-palestra', text: 'PALESTRA', color: '#c62828' },
+    'MARE': { id: 'esempio-lido', text: 'LIDO ESEMPIO', color: '#0277bd' },
+    'MONTAGNA': { id: 'esempio-negozio', text: 'NEGOZIO ESEMPIO', color: '#33691e' },
+    'GIAPPONE': { id: 'esempio-sushi', text: 'SUSHI', color: '#222222' },
+  },
   livelli: { 2: { id: 'esempio-gelateria', text: 'GELATERIA ESEMPIO' }, 8: { id: 'esempio-negozio', text: 'NEGOZIO ESEMPIO' } },
   grazie: ['PIZZERIA ESEMPIO', 'BAR DEL PORTO', 'GELATERIA ESEMPIO'],
 };
@@ -1212,8 +1223,39 @@ function spLogo(sp) {
   if (!spLogos[sp.logo]) { const im = new Image(); im.src = sp.logo; spLogos[sp.logo] = im; }
   const im = spLogos[sp.logo]; return im.complete && im.naturalWidth ? im : null;
 }
-const billboardOn = lv => SP.cartellone && (SP.cartellone.scene || []).includes(sceneNameFor(lv));
-function sponsorLevelStart(lv) { if (billboardOn(lv)) spTrack('cartellone', SP.cartellone); }
+// dove sta l'insegna in ogni sfondo (frazioni dell'immagine: sinistra, alto, destra, basso),
+// sempre nella parte che si vede anche sul telefono in verticale
+const INSEGNA_POSTI = {
+  'PORTICCIOLO': [0.59, 0.672, 0.74, 0.703],    // il muro di pietra sotto le case
+  'SALERNO': [0.405, 0.542, 0.49, 0.565],       // la facciata arancione sul lungomare
+  'AMSTERDAM': [0.755, 0.515, 0.855, 0.548],    // il muro della casa beige
+  'PARIGI': [0.21, 0.66, 0.37, 0.68],           // la fascia tra i piani del palazzo
+  'ROMA': [0.30, 0.574, 0.50, 0.594],           // la fascia del Colosseo tra due file di archi
+  'NEW YORK': [0.245, 0.55, 0.32, 0.58],        // il grattacielo a sinistra
+  'MARE': [0.725, 0.578, 0.845, 0.603],         // la fiancata della barca a vela
+  'MONTAGNA': [0.70, 0.645, 0.86, 0.675],       // la trave della baita sopra le finestre
+  'GIAPPONE': [0.82, 0.655, 0.92, 0.672],       // la trave del portale rosso
+};
+const insegnaFor = name => SP.insegne[name] && INSEGNA_POSTI[name] ? SP.insegne[name] : null;
+function sponsorLevelStart(lv) { const n = sceneNameFor(lv), sp = insegnaFor(n); if (sp) spTrack('insegna', sp); }
+// disegnata subito dopo lo sfondo (prima dei veli del tramonto e della notte), così sembra dipinta sul muro
+function drawInsegna(name, ox, oy, iw, ih) {
+  const sp = insegnaFor(name); if (!sp) return;
+  const [a, b, c, d] = INSEGNA_POSTI[name];
+  let x = ox + a * iw, y = oy + b * ih, w = (c - a) * iw, h = (d - b) * ih;
+  // sul telefono gli sfondi si rimpiccioliscono: l'insegna resta almeno alta 14 punti per leggerla
+  const f = Math.max(1, 14 / h), cx = x + w / 2, cy = y + h / 2;
+  h *= f; w = Math.max(w * f, textW(sp.text, h * 0.72) + 8);       // e abbastanza larga per il nome
+  x = clamp(cx - w / 2, 4, W - 4 - w); y = cy - h / 2;
+  ctx.save();
+  ctx.fillStyle = 'rgba(0,0,0,0.35)'; ctx.fillRect(x + 1, y + 1.5, w, h);
+  ctx.fillStyle = sp.color || '#1d6fa5'; ctx.fillRect(x, y, w, h);
+  ctx.strokeStyle = 'rgba(255,255,255,0.55)'; ctx.lineWidth = 1; ctx.strokeRect(x + 0.5, y + 0.5, w - 1, h - 1);
+  const im = spLogo(sp);
+  if (im) { const k = Math.min((w - 2) / im.naturalWidth, (h - 2) / im.naturalHeight); ctx.drawImage(im, x + (w - im.naturalWidth * k) / 2, y + (h - im.naturalHeight * k) / 2, im.naturalWidth * k, im.naturalHeight * k); }
+  else { const fs = Math.min(h * 0.72, h * 0.72 * (w - 8) / Math.max(1, textW(sp.text, h * 0.72))); if (fs >= 4) text(sp.text, x + w / 2, y + h / 2 + 0.5, fs, '#ffffff', 'center', false); }
+  ctx.restore();
+}
 
 // ---------- l'aereo con lo striscione ----------
 const PLANE_GAP = [60, 95];
@@ -1273,26 +1315,6 @@ function drawPlane(time) {
   ctx.fillStyle = '#6fd3ff'; ctx.fillRect(6, -3, 4, 3);
   ctx.fillStyle = '#555'; ctx.fillRect(14, -2, 3, 4);
   ctx.fillStyle = 'rgba(80,80,80,0.5)'; ctx.fillRect(17, -7 + Math.sin(time * 60) * 2, 2, 14);
-  ctx.restore();
-}
-
-// ---------- il cartellone sul lungomare ----------
-function drawBillboard(time) {
-  const sp = SP.cartellone, bw = Math.min(124, W * 0.32), bh = bw * 0.42, gy = groundY();
-  const x = W - bw - 10, top = gy - 14 - bh;
-  ctx.save();
-  ctx.fillStyle = '#3b3b44'; ctx.fillRect(x + bw * 0.18, top + bh, 3, 14); ctx.fillRect(x + bw * 0.8, top + bh, 3, 14);
-  ctx.fillStyle = '#2a2a33'; roundRect(x - 3, top - 3, bw + 6, bh + 6, 4); ctx.fill();
-  const im = spLogo(sp);
-  ctx.fillStyle = sp.color || '#1d6fa5'; ctx.fillRect(x, top, bw, bh);
-  if (im) { const k = Math.min(bw / im.naturalWidth, bh / im.naturalHeight); ctx.drawImage(im, x + (bw - im.naturalWidth * k) / 2, top + (bh - im.naturalHeight * k) / 2, im.naturalWidth * k, im.naturalHeight * k); }
-  else {
-    const fs = Math.min(12, (bw - 10) / (sp.text.length * 0.86));
-    text(sp.text, x + bw / 2, top + bh * (sp.sub ? 0.38 : 0.5), fs, '#ffffff');
-    if (sp.sub) text(sp.sub, x + bw / 2, top + bh * 0.74, Math.min(8, (bw - 10) / (sp.sub.length * 0.86)), '#ffe066', 'center', false);
-  }
-  // di sera si accende una lucina sopra il tabellone
-  if (bg.stars > 0.3) { ctx.fillStyle = `rgba(255,240,180,${(0.15 * bg.stars).toFixed(2)})`; ctx.fillRect(x, top, bw, bh); ctx.fillStyle = '#fff3a8'; ctx.fillRect(x + bw / 2 - 6, top - 6, 12, 3); }
   ctx.restore();
 }
 
@@ -3069,6 +3091,7 @@ function drawBackdrop(time) {
   ctx.imageSmoothingEnabled = false;
   ctx.drawImage(im, (W - iw) / 2, HB - ih, iw, ih);
   ctx.imageSmoothingEnabled = true;
+  if (state !== 'title' && state !== 'board' && state !== 'intro' && state !== 'ascend') drawInsegna(sc.name, (W - iw) / 2, HB - ih, iw, ih);
   if (!sc.space) {
     // sottolivelli: velo caldo al tramonto, blu scuro di sera e di notte
     const n = scNight(), w = scWarm();
@@ -4113,7 +4136,6 @@ function draw(time) {
   ctx.save();
   if (shake > 0) ctx.translate((Math.random() - .5) * shake, (Math.random() - .5) * shake);
   drawBackdrop(time);
-  if (billboardOn(level) && mode === 'normal' && ['play', 'pause', 'over', 'photo'].includes(state)) drawBillboard(time);
   // posti della fila a terra: cerchi vuoti, così si vede quanti ne restano
   if (state === 'play' || state === 'pause' || state === 'over' || state === 'ascend' || state === 'travel' || state === 'bonusIntro' || (state === 'intro' && introA >= I_SWAP)) {
     ctx.strokeStyle = 'rgba(255,255,255,0.35)'; ctx.lineWidth = 2;

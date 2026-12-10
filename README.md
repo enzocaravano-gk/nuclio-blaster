@@ -72,7 +72,7 @@ Il gioco è dedicato a Nunzio, al suo coraggio e alla sua voglia di aiutare gli 
 La classifica e le scelte restano nel browser (localStorage).
 **Spazi per gli sponsor (attività locali):** si configurano in cima al codice, nell'oggetto `SPONSORS`, e sono discreti:
 - un piccolo **aereo** che ogni tanto (ogni 1-1,5 minuti) attraversa il cielo con uno striscione; se lo colpisci prendi 50 punti (×difficoltà);
-- un **cartellone** sul lungomare nelle ambientazioni scelte (per esempio porticciolo e Salerno), con testo o logo (cartella `sponsor/`);
+- un'**insegna dipinta sullo sfondo**, una per ambientazione, lontana da dove passano il razzo e le sfere: il muro di pietra del porticciolo, una facciata del lungomare di Salerno, una casa di Amsterdam, un palazzo di Parigi, il Colosseo, un grattacielo di New York, la fiancata della barca al mare, la trave della baita in montagna, il portale rosso in Giappone. Con il nome o il logo (cartella `sponsor/`); sul telefono resta abbastanza grande da leggerla e di sera si scurisce insieme allo sfondo;
 - **«OFFERTO DA …»** sotto il nome della città durante il viaggio verso un livello;
 - i **ringraziamenti** in fondo alla schermata finale.
 
