@@ -795,6 +795,22 @@ function drawMusicBtn(cy, s) {
   });
 }
 
+// pausa: lasciare la partita per ricominciare (serve un secondo tocco di conferma)
+let quitRect = null, quitAsk = -1e9;
+const quitAsking = () => performance.now() - quitAsk < 3000;
+const onQuit = (x, y) => quitRect && x >= quitRect.x && x <= quitRect.x + quitRect.w && y >= quitRect.y && y <= quitRect.y + quitRect.h;
+function drawQuitBtn(cy, s) {
+  const ask = quitAsking(), l = ask ? (TOUCH ? 'SICURO? TOCCA DI NUOVO' : 'SICURO? PREMI DI NUOVO N') : (TOUCH ? 'NUOVA PARTITA' : 'N = NUOVA PARTITA');
+  const fs = s * 0.75, w = textW(l, fs) + s * 2.4, h = s * 2;
+  quitRect = { x: W / 2 - w / 2, y: cy - h / 2, w, h };
+  ctx.fillStyle = 'rgba(0,0,0,0.55)'; roundRect(quitRect.x, quitRect.y, w, h, 10); ctx.fill();
+  ctx.strokeStyle = ask ? '#ff8a8a' : '#888'; ctx.lineWidth = 2; ctx.stroke();
+  text(l, W / 2, cy + 1, fs, ask ? '#ff8a8a' : '#bbbbbb');
+}
+function quitGame() {
+  if (!quitAsking()) { quitAsk = performance.now(); sfx.key(); return; }
+  quitAsk = -1e9; clearSave(); balls = []; landed = []; boss = null; bonus = null; mode = 'normal'; state = 'title'; banner = null;
+}
 // ---------- Classifica ----------
 function loadHS() { try { return JSON.parse(localStorage.getItem(HS_KEY)) || []; } catch (e) { return []; } }
 function saveHS(list) { try { localStorage.setItem(HS_KEY, JSON.stringify(list)); } catch (e) {} }
@@ -1798,7 +1814,8 @@ function sendOldRecords() {
   Promise.all(old.map(h => sendScore(h, true))).then(() => setTimeout(loadWorldTop, 1500));
 }
 track('visita'); loadTotal(); loadWorldTop(); setTimeout(sendOldRecords, 3000);
-function newGame(startLv) {
+function newGame(startLv, ripresa) {
+  if (!ripresa) clearSave();
   if (travel) engineStop(travel.eng);
   travel = null;
   balls = []; landed = []; particles = []; floaters = [];
@@ -1809,7 +1826,8 @@ function newGame(startLv) {
   ship = { x: W / 2, tx: null, v: 0, lives: SHIP_LIVES, inv: 0, fireT: 0.3 }; bullets = [];
   skullCd = 0; skullSeen = false; pizzaSeen = false; vanSeen = false; camSeen = false; holdT = 0; nu = null; nuCd = 0; wreck = null; coins = 0; coinNext = coinStep(); coinTip = false; stock = { fw: 0, crazy: 0 }; missiles = []; shopMsg = null; plane = null; candies = []; planeCd = SPONSOR_DEMO ? 8 : R(25, 45); fx = []; hitStop = 0; camCd = -60; redT = 0; surgeNext = 20; surgeT = -1;
   level = startLv || diff().start;
-  track('partita'); track('livello-' + level); sponsorLevelStart(level);
+  if (!ripresa) { track('partita'); track('livello-' + level); }
+  sponsorLevelStart(level);
   banner = { text: `LIVELLO ${level}-1`, sub: startLv ? `RIPARTENZA - ${sceneNameFor(level)}` : `${diff().name} - ${sceneNameFor(level)}`, t: 2.4 };
   startIntro();
 }
@@ -2315,7 +2333,7 @@ function updateBoss(dt) {
   }
 }
 
-function gameOver() { state = 'ascend'; ascImg = PERS['angelo-' + (1 + Math.floor(Math.random() * 6))]; ascT = 0; ascNote = 0; overTimer = 0; saveResume(level); ctrlPtr = {}; keyL = keyR = keyF = mouseF = false; vibrate([60, 80, 60]); }
+function gameOver() { clearSave(); state = 'ascend'; ascImg = PERS['angelo-' + (1 + Math.floor(Math.random() * 6))]; ascT = 0; ascNote = 0; overTimer = 0; saveResume(level); ctrlPtr = {}; keyL = keyR = keyF = mouseF = false; vibrate([60, 80, 60]); }
 function endAscend() { if (state !== 'ascend') return; state = 'over'; overTimer = 0; }
 
 // ---------- ripartenza dal livello raggiunto (per ogni difficoltà) ----------
@@ -2368,6 +2386,7 @@ canvas.addEventListener('pointerdown', e => {
   if (state === 'pause') {
     if (TOUCH && onMus(p.x, p.y)) { toggleMusic(); ignoreUp = true; return; }
     if (TOUCH && onSwap(p.x, p.y)) { toggleSwap(); ignoreUp = true; return; }
+    if (onQuit(p.x, p.y)) { quitGame(); ignoreUp = true; return; }
     const si = shopRects.findIndex(r => p.x >= r.x && p.x <= r.x + r.w && p.y >= r.y && p.y <= r.y + r.h);
     if (si >= 0 && shopOpen()) { buy(si); ignoreUp = true; return; }
     // ripresa: riparte subito e lo stesso dito può già guidare il razzo
@@ -2502,6 +2521,7 @@ function handleKey(k) {
   if (state === 'play' && (k === 'q' || k === 'Q')) { useSpecial('fw'); return; }
   if (state === 'play' && (k === 'e' || k === 'E')) { useSpecial('crazy'); return; }
   if (state === 'pause' && k >= '1' && k <= String(SHOP.length) && buy(+k - 1)) return;
+  if (state === 'pause' && (k === 'n' || k === 'N')) { quitGame(); return; }
   if (state === 'pause') { if (k === 'Escape' || k === ' ' || k === 'Enter' || k === 'p' || k === 'P') resumePlay(); return; }
   if (state === 'play') {
     if (LEFT_KEYS.includes(k)) { keyL = true; ship.tx = null; }
@@ -3699,6 +3719,7 @@ function drawOverlay(time) {
     if (blinkOn()) text(TOUCH ? 'TOCCA FUORI PER CONTINUARE' : 'SPAZIO O CLIC PER CONTINUARE', W / 2, after + s * 0.6, s * 0.9, '#fff');
     if (!TOUCH) text(`V = VELOCITA TASTIERA: ${keySpeed().name}   M = MUSICA: ${musicOn ? 'SI' : 'NO'}`, W / 2, after + s * 2.6, s * 0.8, '#7fd3ff');
     if (TOUCH) drawMusicBtn(after + s * 3.2, s);
+    drawQuitBtn(after + s * (TOUCH ? 6 : 4.6), s);
   }
   if (state === 'ascend') drawAscend(time);
   if (state === 'travel') drawTravel(time);
@@ -4378,6 +4399,45 @@ function loop(now) {
   draw(now / 1000);
   requestAnimationFrame(loop);
 }
+// ---------- partita salvata: chi esce per sbaglio (o il telefono chiude la pagina) la ritrova al rientro ----------
+// Si salvano punti, livello, razzi, monete, missili comprati e la fila a terra; le sfere in volo no:
+// al rientro il campo è pulito e il gioco aspetta in pausa. Ai boss e ai bonus si riparte dall'inizio della sfida.
+const SAVE_KEY = HS_KEY + '_partita', SAVE_MAX_AGE = 24 * 3600 * 1000;
+let saveT = 0;
+function saveGame() {
+  const inGame = state === 'play' || state === 'pause' || state === 'travel' || state === 'bonusIntro' || (state === 'photo');
+  if (!inGame || wreck) return;
+  const phase = state === 'travel' || (boss && boss.dead > 0) ? 'viaggio' : boss ? 'boss' : (mode === 'bonus' || state === 'bonusIntro') ? 'bonus' : 'gioco';
+  const g = { v: 1, t: Date.now(), diff: diffIdx, phase, level, sub, cleared, score, lives: ship.lives, coins, coinNext, stock: { ...stock },
+    landed: landed.map(l => l.color), bonusCount, bestCombo, poppedCount, playTime: Math.round(playTime) };
+  try { localStorage.setItem(SAVE_KEY, JSON.stringify(g)); } catch (e) {}
+}
+function clearSave() { try { localStorage.removeItem(SAVE_KEY); } catch (e) {} }
+function loadSave() {
+  try { const g = JSON.parse(localStorage.getItem(SAVE_KEY)); if (g && g.v === 1 && Date.now() - g.t < SAVE_MAX_AGE && g.level >= 1) return g; } catch (e) {}
+  return null;
+}
+function restoreGame(g) {
+  setDiff(g.diff);
+  newGame(g.level, true);
+  engineStop(introEng); introEng = null; introBanner = null;
+  ship.x = W / 2; ship.lives = Math.max(1, g.lives); ship.inv = 2;
+  sub = g.sub; cleared = g.cleared || 0; score = displayScore = g.score;
+  coins = g.coins || 0; coinNext = g.coinNext || coinStep();
+  while (coinNext <= score) coinNext += coinStep();      // le monete già prese non si ridanno stock = { fw: 0, crazy: 0, ...g.stock };
+  bonusCount = g.bonusCount || 0; bestCombo = g.bestCombo || 0; poppedCount = g.poppedCount || 0; playTime = g.playTime || 0;
+  landed = (g.landed || []).slice(0, GROUND_SLOTS - 1).map((color, i) => { const p = landedPos(i); return { color, x0: p.x, y0: p.y, r0: LR, t: 1 }; });
+  state = 'play'; spawnTimer = 1.2;
+  if (g.phase === 'viaggio') { nextLevel('PARTITA RIPRESA!'); return; }
+  if (g.phase === 'boss') startBoss();
+  else if (g.phase === 'bonus') { bonusIntro(); return; }
+  banner = { text: 'PARTITA RIPRESA!', sub: `LIVELLO ${level}-${sub} - ${sceneNameFor(level)}`, t: 2.4 };
+  state = 'pause';                          // si riparte quando si è pronti
+}
+addEventListener('pagehide', saveGame);
+addEventListener('visibilitychange', () => { if (document.hidden) saveGame(); });
+setInterval(() => { if (!document.hidden) saveGame(); }, 2000);
+{ const g = loadSave(); if (g) restoreGame(g); }
 requestAnimationFrame(loop);
 </script>
 </body>
