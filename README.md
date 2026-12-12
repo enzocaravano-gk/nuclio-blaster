@@ -12,7 +12,7 @@ Gioca qui: https://enzocaravano-gk.github.io/nuclio-blaster/
 - **Partita salvata:** se esci per sbaglio, il telefono chiude la pagina o la ricarichi, al rientro ritrovi la partita in pausa: punti, livello, razzi, monete, missili comprati e fila a terra (le sfere in volo no, il campo riparte pulito). Durante un boss o un bonus si riparte dall'inizio di quella sfida; durante un viaggio si arriva al livello dopo. Il salvataggio vale 24 ore e si cancella a fine partita. In pausa c'è il pulsante NUOVA PARTITA (con conferma) per ricominciare da capo.
 - **Pausa sul telefono:** c'è un tasto PAUSA sul bordo del pannello comandi, tra le frecce e FUOCO, comodo da raggiungere col pollice. In più basta un tocco breve sul campo di gioco, lontano dal pannello: un dito che scivola dai comandi o resta appoggiato non la attiva, e nemmeno un tocco mentre si tiene premuto un comando. Toccando di nuovo lo schermo si riprende.
 - **Comandi invertiti:** nel menu e in pausa il pulsante "FUOCO A DESTRA / FUOCO A SINISTRA" sposta FUOCO a sinistra e le frecce a destra, per chi si trova meglio così. La scelta resta salvata.
-- **Monete e negozio:** le monete si guadagnano coi punti (1 ogni 1000 punti a Principiante, ogni 1500 a Intermedio e ogni 2000 a Master, perché lì i punti valgono di più) e con le combo (combo 10: +1, 25: +2, 45: +3, poi +3 ogni 50). Si vedono accanto ai razzi, sotto il punteggio, e valgono solo per la partita in corso. Mettendo in pausa si apre il negozio (col computer anche coi tasti 1-3):
+- **Monete e negozio:** le monete si guadagnano coi punti (1 ogni 1000 punti) e con le combo (combo 10: +1, 25: +2, 45: +3, poi +3 ogni 50). Si vedono accanto ai razzi, sotto il punteggio, e valgono solo per la partita in corso. Mettendo in pausa si apre il negozio (col computer anche coi tasti 1-3):
   - 🚀 **Razzo in più** (15 monete): ti ridà subito un razzo perso;
   - 🎆 **Fuoco d'artificio** (8 monete): un missile che sale dritto, arriva in alto ed esplode come un fuoco d'artificio, facendo scoppiare tutte le sfere vicine (e togliendo energia al boss);
   - 💫 **Missile impazzito** (6 monete): parte dal razzo con un fischio acuto che ondeggia e gira in tutte le direzioni, rimbalzando sui bordi e cercando le sfere vicine; quello che tocca esplode. Dura poco: dopo circa 2 secondi punta verso l'alto e sparisce.
@@ -27,8 +27,8 @@ Gioca qui: https://enzocaravano-gk.github.io/nuclio-blaster/
 
 ## Cosa c'è (preso da Ball's Rain)
 - Livelli con 4 sottolivelli ciascuno, ognuno con la sua ambientazione. Si parte dal porticciolo (disegnato in pixel-art da una foto, senza persone), poi Salerno, Amsterdam (vista da un ponte: il canale verso il campanile, le case coi frontoni ai due lati, alberi e case galleggianti), Parigi, New York, Giappone, Roma, mare, montagna e per ultima la Luna.
-- Difficoltà Principiante, Intermedio e Master.
-- Ondate, pioggia di sfere, cannoncini, formazioni, combo e ripartenza dal livello raggiunto.
+- **Un percorso unico, uguale per tutti:** si parte sempre dal 1° livello e la difficoltà sale man mano, a ondate. Ogni livello ha 4 tappe in crescendo, poi quello dopo riparte un po' più calmo del finale precedente; dentro ogni tappa si alternano pressione e respiro, con qualche pioggia di sfere. Anche i boss e i bonus crescono ogni volta.
+- Ondate, pioggia di sfere, cannoncini, formazioni e combo.
 - Le sorprese:
   - pizza a spicchi;
   - furgoncino con i pacchi;
@@ -46,7 +46,7 @@ Gioca qui: https://enzocaravano-gk.github.io/nuclio-blaster/
   - la pioggia parte leggera e cresce; negli ultimi 3 secondi c'è il rovescio finale col conto alla rovescia;
   - resisti 20 secondi senza farti colpire: 10 punti al secondo più 300 di premio («PERFETTO!»);
   - se una meteora ti colpisce non perdi il razzo, ma il bonus finisce e prendi i punti dei secondi resistiti;
-  - a ogni bonus le meteore sono un po' più fitte e veloci (e di più a difficoltà più alte).
+  - a ogni bonus le meteore sono un po' più fitte e veloci.
 
 ## Musica
 - Ogni ambientazione ha il suo motivetto a 8 bit, generato dal browser senza file audio. Ci sono la tarantella del porticciolo, la marcia di Salerno, l'organetto di Amsterdam, il valzer musette di Parigi, il mare in levare, Roma epica, il corno della montagna, lo spazio misterioso, il Giappone col koto e il funky di New York.

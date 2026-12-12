@@ -819,33 +819,11 @@ const qualifies = s => s > 0 && (highscores.length < HS_MAX || s > highscores[hi
 
 
 
-// ---------- difficoltà: Principiante / Intermedio / Master ----------
-const DIFFS = [
-  { key: 'P', name: 'PRINCIPIANTE', start: 1, mult: 1, speed: 0.85 },   // un po' più lento
-  { key: 'I', name: 'INTERMEDIO', start: 3, mult: 1.5, speed: 0.92 },
-  { key: 'M', name: 'MASTER', start: 5, mult: 2, speed: 0.88 },        // complicato ma non impossibile: parte dal 5° livello, un po' più lento
-];
-const DIFF_KEY = HS_KEY + '_difficolta';
-let diffIdx = (() => { try { const v = localStorage.getItem(DIFF_KEY); return v === null ? 0 : Math.max(0, Math.min(2, +v)); } catch (e) { return 0; } })();
-const diff = () => DIFFS[diffIdx];
-function setDiff(i) { diffIdx = i; try { localStorage.setItem(DIFF_KEY, String(i)); } catch (e) {} }
-const withDiff = p => Math.round(p * diff().mult);      // punti moltiplicati per la difficoltà
-let diffRects = [];
-function drawDiffButtons(y, s) {
-  const bw = Math.min(170, (W - 40) / 3), bh = s * 2.2, gap = 8, x0 = W / 2 - (bw * 3 + gap * 2) / 2;
-  diffRects = DIFFS.map((d, i) => ({ x: x0 + i * (bw + gap), y: y - bh / 2, w: bw, h: bh, i }));
-  for (const r of diffRects) {
-    const d = DIFFS[r.i], sel = r.i === diffIdx;
-    ctx.fillStyle = sel ? '#ffe066' : 'rgba(0,0,0,0.45)';
-    roundRect(r.x, r.y, r.w, r.h, 10); ctx.fill();
-    ctx.strokeStyle = sel ? '#ffffff' : 'rgba(255,255,255,0.5)'; ctx.lineWidth = 2; ctx.stroke();
-    const fs = Math.min(s * 0.7, (r.w - 12) / (d.name.length * 0.86));
-    text(d.name, r.x + r.w / 2, r.y + r.h / 2 + 1, fs, sel ? '#3a2500' : '#ffffff', 'center', false);
-  }
-  const d = diff();
-  text(`PARTI DAL LIVELLO ${d.start} - PUNTI X${String(d.mult).replace('.', ',')}`, W / 2, y + bh / 2 + s * 1.1, s * 0.6, '#ffe066');
-}
-const diffAt = (px, py) => { const r = diffRects.find(r => px >= r.x && px <= r.x + r.w && py >= r.y && py <= r.y + r.h); return r ? r.i : -1; };
+// ---------- difficoltà: un percorso unico, uguale per tutti ----------
+// si parte sempre dal 1° livello e si sale a ondate (vedi CURVA DI DIFFICOLTÀ). In più, a ogni livello:
+const pace = () => Math.min(0.94, 0.85 + (level - 1) * 0.0075);            // il ritmo generale accelera appena
+const bossTough = () => Math.min(1.2, 0.85 + (bossNum() - 1) * 0.1);       // ogni boss è un po' più resistente...
+const bossCalm = () => Math.max(0.9, 1.15 - (bossNum() - 1) * 0.07);       // ...e lascia meno pause tra un attacco e l'altro
 
 // ---------- Stato di gioco ----------
 let state = 'title';   // title | play | pause | over | initials | board
@@ -902,7 +880,7 @@ function stepLoad() {
 function lifeBase() {
   return Math.max(1.8, 4.0 - (Math.min(level, 8) - 1) * 0.24 - (effSub() - 1) * 0.1 - Math.max(0, level - 8) * 0.05);
 }
-function lifeFor() { return SHIP_LIFE * lifeBase() * surgeSlow() / (diff().speed * assist); }
+function lifeFor() { return SHIP_LIFE * lifeBase() * surgeSlow() / (pace() * assist); }
 // la navicella deve spostarsi sotto ogni sfera: meno sfere al secondo e un po' più lente che in Ball's Rain
 const SHIP_LOAD = 0.66, SHIP_LIFE = 1.2;
 
@@ -914,7 +892,7 @@ const inBreath = () => waveT > WAVE_PUSH;
 const waveMult = () => 0.85 + 0.35 * Math.min(1, waveT / WAVE_PUSH);
 // quanto aspettare dopo aver lanciato n sfere, per rispettare il carico
 function spawnDelay(n) {
-  return n / (stepLoad() * waveMult() * surgeLoad() * diff().speed * assist) * (COMPACT ? 1.15 : 1) * R(0.8, 1.2);
+  return n / (stepLoad() * waveMult() * surgeLoad() * pace() * assist) * (COMPACT ? 1.15 : 1) * R(0.8, 1.2);
 }
 
 // ---------- una novità per livello ----------
@@ -1165,8 +1143,7 @@ function skullHit(b) {
 }
 let redT = 0;
 // =====================================================================
-//  MONETE E NEGOZIO — si guadagnano coi punti (1 ogni 1000; a Intermedio e Master ne servono di più,
-//  perché lì i punti valgono di più) e con le combo (10: +1, 25: +2, 45: +3, poi +3 ogni 50).
+//  MONETE E NEGOZIO — si guadagnano coi punti (1 ogni 1000) e con le combo (10: +1, 25: +2, 45: +3, poi +3 ogni 50).
 //  Valgono solo per la partita in corso. Si spendono nel negozio della pausa: un razzo in più oppure
 //  due missili speciali (fuoco d'artificio e missile impazzito) che diventano pulsanti accanto alle frecce:
 //  ogni acquisto è un colpo singolo, si usa quando vuoi e poi sparisce.
@@ -1179,13 +1156,12 @@ const SHOP = [
 ];
 const SPECIAL_MAX = 3;                 // al massimo 3 colpi di ogni tipo da parte
 let coins = 0, coinNext = COIN_STEP, coinTip = false, shopRects = [], stock = { fw: 0, crazy: 0 }, shopMsg = null;
-const coinStep = () => Math.round(COIN_STEP * diff().mult);
 function addCoins(n, why) {
   coins += n; sfx.coin();
   floaters.push({ x: W / 2, y: H * 0.24, text: `+${n} ${n === 1 ? 'MONETA' : 'MONETE'}${why ? ' ' + why : ''}`, t: 1.3, color: '#ffd23f' });
   if (!coinTip && coins >= 5 && !banner) { coinTip = true; banner = { text: 'HAI 5 MONETE!', sub: 'METTI IN PAUSA PER APRIRE IL NEGOZIO', t: 2.2 }; }
 }
-function checkCoins() { let n = 0; while (score >= coinNext) { n++; coinNext += coinStep(); } if (n) addCoins(n, ''); }
+function checkCoins() { let n = 0; while (score >= coinNext) { n++; coinNext += COIN_STEP; } if (n) addCoins(n, ''); }
 function comboCoins() {
   if (combo === 10) addCoins(1, 'COMBO 10');
   else if (combo === 25) addCoins(2, 'COMBO 25');
@@ -1321,7 +1297,7 @@ function planeShot(u, y0) {
   burst(u.x, plane.y, '#ffe066', 6, 140);
   if (!plane.first) {                         // il primo colpo dà il bonus dell'aereo e viene contato
     plane.first = true;
-    const pts = withDiff(50);
+    const pts = 50;
     score += pts; scorePop = 1; sfx.coin();
     fx.push({ kind: 'ring', x: u.x, y: plane.y, r0: 6, r1: 40, t: 0, max: 0.3, color: '#ffe066' });
     floaters.push({ x: W / 2, y: plane.y + 34, text: `+${pts} CARAMELLE!`, t: 1.6, color: '#ffe066' });
@@ -1345,7 +1321,7 @@ function updateCandies(dt) {
 }
 function takeCandy(c, byShip) {
   candies.splice(candies.indexOf(c), 1);
-  const pts = withDiff(15);
+  const pts = 15;
   score += pts; scorePop = 1; sfx.coin();
   burst(c.x, c.y, '#ff8fd8', 10, 160); fx.push({ kind: 'ring', x: c.x, y: c.y, r0: 4, r1: 22, t: 0, max: 0.2, color: '#ff8fd8' });
   floaters.push({ x: c.x, y: c.y - 10, text: `+${pts}`, t: 0.9, color: '#ff8fd8' });
@@ -1782,7 +1758,7 @@ function loadTotal() {
   fetch(STATS_URL + '/totale').then(r => r.json()).then(j => { playsTotal = j.partite || 0; }).catch(() => {});
 }
 const thousands = n => String(n).replace(/\B(?=(\d{3})+(?!\d))/g, '.');
-// ---------- classifica di tutti: i 3 punteggi più alti (solo 3 iniziali, punti, livello e difficoltà) ----------
+// ---------- classifica di tutti: i 3 punteggi più alti (solo 3 iniziali, punti e livello) ----------
 let worldTop = [], playTime = 0;
 const SIGN_KEY = [112, 111, 114, 116, 105, 99, 99, 105, 111, 108, 111, 45, 108, 117, 110, 97, 45, 99, 97, 114, 97, 109, 101, 108, 108, 101, 45, 55, 51, 49, 57].map(c => String.fromCharCode(c)).join('');
 function firma(msg) {
@@ -1824,11 +1800,11 @@ function newGame(startLv, ripresa) {
   waveT = 0; assist = 1; calmT = 0; combo = 0; bestCombo = 0; queued = [];
   powerCd = 0; plasmaLeft = 0; arcs = []; tripleT = 0; flashT = 0; slowT = 0; slowK = 1; rapidT = 0; rapidCd = 12;
   ship = { x: W / 2, tx: null, v: 0, lives: SHIP_LIVES, inv: 0, fireT: 0.3 }; bullets = [];
-  skullCd = 0; skullSeen = false; pizzaSeen = false; vanSeen = false; camSeen = false; holdT = 0; nu = null; nuCd = 0; wreck = null; coins = 0; coinNext = coinStep(); coinTip = false; stock = { fw: 0, crazy: 0 }; missiles = []; shopMsg = null; plane = null; candies = []; planeCd = SPONSOR_DEMO ? 8 : R(25, 45); fx = []; hitStop = 0; camCd = -60; redT = 0; surgeNext = 20; surgeT = -1;
-  level = startLv || diff().start;
+  skullCd = 0; skullSeen = false; pizzaSeen = false; vanSeen = false; camSeen = false; holdT = 0; nu = null; nuCd = 0; wreck = null; coins = 0; coinNext = COIN_STEP; coinTip = false; stock = { fw: 0, crazy: 0 }; missiles = []; shopMsg = null; plane = null; candies = []; planeCd = SPONSOR_DEMO ? 8 : R(25, 45); fx = []; hitStop = 0; camCd = -60; redT = 0; surgeNext = 20; surgeT = -1;
+  level = startLv || 1;                                   // startLv solo per riprendere la partita salvata
   if (!ripresa) { track('partita'); track('livello-' + level); }
   sponsorLevelStart(level);
-  banner = { text: `LIVELLO ${level}-1`, sub: startLv ? `RIPARTENZA - ${sceneNameFor(level)}` : `${diff().name} - ${sceneNameFor(level)}`, t: 2.4 };
+  banner = { text: `LIVELLO ${level}-1`, sub: sceneNameFor(level), t: 2.4 };
   startIntro();
 }
 
@@ -1976,7 +1952,7 @@ function pop(b, noSplit = false) {
   const mult = comboMult();
   // al volo: presa a un soffio da terra mentre scende
   const gy0 = groundY(), alVolo = b.kind === 'ball' && (b.vy || 0) > 0 && b.y + b.r > gy0 - (gy0 - HUD_H) * 0.12;
-  pts = withDiff(pts) * mult + (alVolo ? withDiff(5) : 0);
+  pts = Math.round(pts) * mult + (alVolo ? 5 : 0);
   score += pts; scorePop = 1; poppedCount++;
   popFx(b.x, b.y, b.special ? '#ffe066' : b.color, b.r, b.kind === 'ball' && (b.size === 0 || b.special));
   floaters.push({ x: b.x, y: b.y, text: '+' + pts + (alVolo ? ' AL VOLO!' : ''), t: 1, color: alVolo ? '#7CF5C4' : b.special ? '#ffe066' : b.color });
@@ -2043,8 +2019,8 @@ function nextSub() {
 const METEOR_TIME = 20, METEOR_WARN = 0.55;
 function bonusBox() { const h = H < 480 ? 40 : COMPACT ? 46 : 56, w = Math.min(380, W - 104); return { x: W / 2 - w / 2, y: HUD_H + 6, w, h }; }   // lascia posto al pulsante pausa
 const meteorTop = () => bonusBox().y + bonusBox().h + 4;
-// forza della pioggia: cresce a ogni bonus e con la difficoltà
-const meteorK = () => (1 + 0.1 * Math.min(4, bonusCount - 1)) * ([0.85, 1, 1.15][diffIdx] || 1);
+// forza della pioggia: cresce a ogni bonus
+const meteorK = () => Math.min(1.35, 0.85 + 0.12 * (bonusCount - 1));
 // meteore al secondo: parte leggera e cresce; negli ultimi 3 secondi arriva il rovescio finale
 function meteorRate(el) { const base = 1.1 + el * 0.11; return (el > METEOR_TIME - 3 ? base * 1.45 : base) * meteorK(); }
 const meteorSecs = () => Math.floor(bonus.total - bonus.time);
@@ -2123,9 +2099,9 @@ function meteorHit(m) {
 function endBonus() {
   for (const m of balls) burst(m.x, m.y, '#ff9d00', 8, 140);
   balls = [];
-  const secs = bonus.hit ? meteorSecs() : bonus.total, pts = withDiff(METEOR_SEC_POINTS) * secs;
+  const secs = bonus.hit ? meteorSecs() : bonus.total, pts = METEOR_SEC_POINTS * secs;
   let msg;
-  if (!bonus.hit) { const tot = pts + withDiff(BONUS_PERFECT); score += tot; msg = `PERFETTO! +${tot}`; }
+  if (!bonus.hit) { const tot = pts + BONUS_PERFECT; score += tot; msg = `PERFETTO! +${tot}`; }
   else { score += pts; msg = `RESISTITO ${secs} S: +${pts}`; }
   scorePop = 1;
   mode = 'normal'; bonus = null;
@@ -2265,7 +2241,7 @@ let boss = null, bossSndAt = 0;
 const bossNum = () => Math.max(1, Math.floor(level / 2));
 const bossR = () => clamp(Math.min(W, groundY() - HUD_H) * 0.16, 46, 110);
 const bossY = () => HUD_H + bossR() + 26;
-function bossMaxHp() { return Math.round((70 + 25 * bossNum()) * ([0.85, 1, 1.2][diffIdx] || 1)); }
+function bossMaxHp() { return Math.round((70 + 25 * bossNum()) * bossTough()); }
 function startBoss() {
   landed.forEach((l, i) => { const p = landedPos(i); burst(p.x, p.y, l.color, 8, 160); });
   balls.forEach(b => burst(b.x, b.y, b.color, 8, 160));
@@ -2278,7 +2254,7 @@ function startBoss() {
 function bossDamage(n) {
   if (!boss || boss.enter > 0 || boss.dead > 0) return;
   boss.hp = Math.max(0, boss.hp - n); boss.hit = 0.12;
-  score += withDiff(2) * n; scorePop = 0.6;
+  score += 2 * n; scorePop = 0.6;
   if (!boss.rage && boss.hp <= boss.max / 2) {
     boss.rage = 1; banner = { text: 'SI ARRABBIA!', sub: 'ORA SGANCIA PIU SFERE', t: 1.6 };
     sfx.skull(); shake = Math.max(shake, 14);
@@ -2300,7 +2276,7 @@ function updateBoss(dt) {
     if (Math.random() < 0.5) burst(boss.x + R(-r, r), boss.y + R(-r, r), ['#ff9be6', '#ffe066', '#ffffff', '#b23aa8'][Math.floor(R(0, 4))], 10, 320);
     if (Math.random() < 0.12) { noise(0.3, R(500, 1500), 0.8, 0.4); noise(0.3, 160, 0.7, 0.5, 0, 'lowpass'); }
     if (boss.dead <= 0) {
-      const pts = withDiff(300 + 100 * bossNum());
+      const pts = 300 + 100 * bossNum();
       burst(boss.x, boss.y, '#ffffff', 60, 500); sfx.boom(); flashT = 0.35;
       balls.forEach(b => burst(b.x, b.y, b.color, 8, 160)); balls = [];
       score += pts; scorePop = 1; boss = null; surgeNext = 20;
@@ -2315,7 +2291,7 @@ function updateBoss(dt) {
   boss.x = W / 2 + Math.sin(boss.t * sp) * span * (0.75 + 0.25 * Math.sin(boss.t * 0.37));
   if (boss.enter > 0) return;
   // attacchi: sganci regolari; arrabbiata anche una raffica a ventaglio ogni tanto
-  const k = [1.15, 1, 0.9][diffIdx] || 1;
+  const k = bossCalm();
   if ((boss.cd -= dt) <= 0) {
     if (boss.rage) { bossDrop(-r * 0.5, pickSize()); bossDrop(r * 0.5, pickSize()); boss.cd = 1.5 * k; }
     else { bossDrop(0, pickSize()); if (Math.random() < 0.35) bossDrop(R(-r, r), 2); boss.cd = 1.8 * k; }
@@ -2333,16 +2309,9 @@ function updateBoss(dt) {
   }
 }
 
-function gameOver() { clearSave(); state = 'ascend'; ascImg = PERS['angelo-' + (1 + Math.floor(Math.random() * 6))]; ascT = 0; ascNote = 0; overTimer = 0; saveResume(level); ctrlPtr = {}; keyL = keyR = keyF = mouseF = false; vibrate([60, 80, 60]); }
+function gameOver() { clearSave(); state = 'ascend'; ascImg = PERS['angelo-' + (1 + Math.floor(Math.random() * 6))]; ascT = 0; ascNote = 0; overTimer = 0; ctrlPtr = {}; keyL = keyR = keyF = mouseF = false; vibrate([60, 80, 60]); }
 function endAscend() { if (state !== 'ascend') return; state = 'over'; overTimer = 0; }
 
-// ---------- ripartenza dal livello raggiunto (per ogni difficoltà) ----------
-const RESUME_KEY = HS_KEY + '_riparti';
-function loadResume() { try { return JSON.parse(localStorage.getItem(RESUME_KEY)) || {}; } catch (e) { return {}; } }
-function saveResume(lv) { const m = loadResume(); m[diff().key] = lv; try { localStorage.setItem(RESUME_KEY, JSON.stringify(m)); } catch (e) {} }
-const resumeLevel = () => { const lv = loadResume()[diff().key] || 0; return lv > diff().start ? lv : 0; };
-let resumeRect = null;
-const onResume = (x, y) => resumeRect && x >= resumeRect.x && x <= resumeRect.x + resumeRect.w && y >= resumeRect.y && y <= resumeRect.y + resumeRect.h;
 
 // ---------- Tocco / clic ----------
 function ballAt(x, y, pad) {
@@ -2452,11 +2421,10 @@ canvas.addEventListener('pointerup', e => {
   if (state === 'photo') return;
   if (ignoreUp) { ignoreUp = false; return; }
   if (state === 'play') return;
-  if (state === 'title') { const r1 = canvas.getBoundingClientRect(), di = diffAt(e.clientX - r1.left, e.clientY - r1.top); if (di >= 0) { setDiff(di); return; } if (TOUCH && onMus(e.clientX - r1.left, e.clientY - r1.top)) { toggleMusic(); return; } if (TOUCH && onSwap(e.clientX - r1.left, e.clientY - r1.top)) { toggleSwap(); return; } }
+  if (state === 'title') { const r1 = canvas.getBoundingClientRect(); if (TOUCH && onMus(e.clientX - r1.left, e.clientY - r1.top)) { toggleMusic(); return; } if (TOUCH && onSwap(e.clientX - r1.left, e.clientY - r1.top)) { toggleSwap(); return; } }
   if (state === 'intro') return;            // l'animazione iniziale si guarda tutta
   if (state === 'pause') resumePlay();
   else if (state === 'bonusIntro') goBonus();
-  else if (state === 'board' && resumeLevel() && onResume(e.clientX - canvas.getBoundingClientRect().left, e.clientY - canvas.getBoundingClientRect().top)) newGame(resumeLevel());
   else if (state === 'title' || state === 'board') newGame();
   else if (state === 'over') handleKey('Enter');
   else if (state === 'initials') { if (initials.length === 3) handleKey('Enter'); else openKeyboard(); }
@@ -2479,12 +2447,10 @@ addEventListener('keyup', e => { if (LEFT_KEYS.includes(e.key)) keyL = false; if
 // ---------- Tastiera (computer) e iniziali ----------
 function handleKey(k) {
   if (state === 'photo') return;
-  if (state === 'title' && k >= '1' && k <= '3') { setDiff(+k - 1); return; }
   if ((state === 'title' || state === 'pause') && (k === 'v' || k === 'V')) { cycleKeySpeed(); return; }
   if ((k === 'm' || k === 'M') && state !== 'initials') { toggleMusic(); return; }
   if (state === 'title' || state === 'board') {
     if (k === 'Enter' || k === ' ') newGame();
-    else if (k === 'r' || k === 'R') { if (state === 'board' && resumeLevel()) newGame(resumeLevel()); }
     else if (state === 'title' && (k === 'c' || k === 'C')) state = 'board';
     else if (state === 'board' && k === 'Escape') state = 'title';
     return;
@@ -2503,7 +2469,7 @@ function handleKey(k) {
     if (/^[a-zA-Z0-9]$/.test(k) && initials.length < 3) { initials += k.toUpperCase(); sfx.key(); }
     else if (k === 'Backspace') initials = initials.slice(0, -1);
     else if (k === 'Enter' && initials.length === 3) {
-      const entry = { name: initials, score, level: `${level}-${sub}`, diff: diff().key, date: Date.now() };
+      const entry = { name: initials, score, level: `${level}-${sub}`, date: Date.now() };
       sendScore({ ...entry, durata: playTime }).then(() => setTimeout(loadWorldTop, 800));
       highscores.push(entry);
       highscores.sort((a, b) => b.score - a.score);
@@ -3622,7 +3588,7 @@ function drawWorldTop(y0, s, title) {
   worldTop.forEach((h, i) => {
     const c = colors[i];
     text(`${i + 1}.`, W / 2 - s * 11, y, s * 0.9, c, 'left');
-    text(`${h.nome} ${h.diff}`, W / 2 - s * 8.6, y, s * 0.9, c, 'left');
+    text(h.nome, W / 2 - s * 8.6, y, s * 0.9, c, 'left');
     text(thousands(h.punti), W / 2 + s * 5, y, s * 0.9, c, 'right');
     text(`L${String(h.livello).split('-')[0]}`, W / 2 + s * 11, y, s * 0.75, c, 'right');
     y += s * 1.9;
@@ -3635,14 +3601,14 @@ function drawLeaderboard(y0) {
   text(worldTop.length ? 'I TUOI PUNTEGGI' : 'CLASSIFICA', W / 2, y0, s * (worldTop.length ? 1.3 : 1.8), '#ff8fd8');
   if (!highscores.length) { text('NESSUN PUNTEGGIO', W / 2, y0 + s * 4, s, '#fff'); return; }
   const colors = ['#ffe066', '#e0e0e0', '#ffb347'];
-  const yMax = H - s * (resumeLevel() ? 12.5 : 7);
+  const yMax = H - s * 7;
   highscores.forEach((h, i) => {
     const y = y0 + s * 3.5 + i * s * 2.3;
     if (y > yMax) return;
     const blink = i === lastEntryIdx && Math.sin(performance.now() / 120) > 0;
     const c = blink ? '#7CF5C4' : (colors[i] || '#ffffff');
     text(`${String(i + 1).padStart(2, ' ')}.`, W / 2 - s * 12, y, s, c, 'left');
-    text(`${h.name} ${h.diff || 'P'}`, W / 2 - s * 8, y, s, c, 'left');
+    text(h.name, W / 2 - s * 8, y, s, c, 'left');
     text(String(h.score).padStart(6, '0'), W / 2 + s * 0.5, y, s, c, 'left');
     text(`L${h.level}`, W / 2 + s * 12, y, s * 0.8, c, 'right');
   });
@@ -3672,15 +3638,14 @@ function drawOverlay(time) {
     const iy = tightUI() ? y + s * 5.6 : by + r0 + s * 4;
     if (!tightUI()) text('PASSA SOTTO SPICCHI, PACCHI E POTENZIAMENTI PER RACCOGLIERLI', W / 2, iy, s * 0.7, '#ffd23f');
     text(TOUCH ? 'TOCCA IL CIELO = PAUSA' : 'ESC O P = PAUSA', W / 2, iy + (tightUI() ? 0 : s * 2), s * 0.7, '#ccc');
-    drawDiffButtons(iy + s * 4.6, s);
-    if (blinkOn()) text(START, W / 2, iy + s * 8.4, s * 1.1, '#ff8fd8');
-    if (!TOUCH) text('C = CLASSIFICA   1 2 3 = DIFFICOLTA', W / 2, iy + s * 10.4, s * 0.7, '#ccc');
-    if (!TOUCH) text(`V = VELOCITA TASTIERA: ${keySpeed().name}   M = MUSICA: ${musicOn ? 'SI' : 'NO'}`, W / 2, iy + s * 12, s * 0.7, '#7fd3ff');
-    if (TOUCH) drawMusicBtn(Math.min(iy + s * 11, H - s * 1.6), s); else musRect = swapRect = null;
+    if (blinkOn()) text(START, W / 2, iy + s * 5, s * 1.1, '#ff8fd8');
+    if (!TOUCH) text('C = CLASSIFICA', W / 2, iy + s * 7.4, s * 0.7, '#ccc');
+    if (!TOUCH) text(`V = VELOCITA TASTIERA: ${keySpeed().name}   M = MUSICA: ${musicOn ? 'SI' : 'NO'}`, W / 2, iy + s * 9, s * 0.7, '#7fd3ff');
+    if (TOUCH) drawMusicBtn(Math.min(iy + s * 8, H - s * 1.6), s); else musRect = swapRect = null;
     // quante partite sono state giocate in tutto (dal contatore anonimo), appena ce ne sono abbastanza
-    if (playsTotal >= 100) text(`GIÀ ${thousands(playsTotal)} PARTITE GIOCATE`, W / 2, Math.min(iy + s * (TOUCH ? 13.2 : 13.8), H - s * 0.8), s * 0.75, '#7CF5C4');
+    if (playsTotal >= 100) text(`GIÀ ${thousands(playsTotal)} PARTITE GIOCATE`, W / 2, Math.min(iy + s * (TOUCH ? 10.4 : 10.8), H - s * 0.8), s * 0.75, '#7CF5C4');
     // i migliori di sempre, se c'è posto sotto
-    const wy = iy + s * (TOUCH ? 16.2 : 15.8);
+    const wy = iy + s * (TOUCH ? 13.4 : 12.8);
     if (worldTop.length && wy + s * (2.2 + worldTop.length * 1.9) < H - s * 0.4) drawWorldTop(wy, s, true);
   }
   if (state === 'bonusIntro') {
@@ -3697,8 +3662,8 @@ function drawOverlay(time) {
     text(BTN() ? 'NON SI SPARA: SCHIVALE CON LE FRECCE' : 'NON SI SPARA: SCHIVALE COL MOUSE O LE FRECCE', W / 2, iy - s * 1.8, s * 0.75, '#7fd3ff');
     text('IL SEGNALE ROSSO IN ALTO TI DICE DOVE CADONO', W / 2, iy, s * 0.75, '#ffffff');
     text('SE TI COLPISCONO IL BONUS FINISCE, MA NON PERDI RAZZI', W / 2, iy + s * 1.8, s * 0.75, '#ff8a8a');
-    text(`RESISTI ${METEOR_TIME} SECONDI: +${withDiff(BONUS_PERFECT)} PUNTI`, W / 2, iy + s * 3.6, s * 0.75, '#ffe066');
-    text(`E ${withDiff(METEOR_SEC_POINTS)} PUNTI PER OGNI SECONDO`, W / 2, iy + s * 5.1, s * 0.75, '#ffe066');
+    text(`RESISTI ${METEOR_TIME} SECONDI: +${BONUS_PERFECT} PUNTI`, W / 2, iy + s * 3.6, s * 0.75, '#ffe066');
+    text(`E ${METEOR_SEC_POINTS} PUNTI PER OGNI SECONDO`, W / 2, iy + s * 5.1, s * 0.75, '#ffe066');
     if (introT > 0.8 && blinkOn()) text(TOUCH ? 'TOCCA PER INIZIARE' : 'CLIC O INVIO PER INIZIARE', W / 2, iy + s * 7.6, s * 1.2, '#ff8fd8');
   }
   if (state === 'intro') {
@@ -3730,7 +3695,6 @@ function drawOverlay(time) {
     text('PUNTI', W / 2, H * 0.26 + s * 9, s, '#fff');
     text(`SFERE ${poppedCount}   LIVELLO ${level}-${sub}   COMBO ${bestCombo}`, W / 2, H * 0.26 + s * 12, s * 0.75, '#fff');
     if (SP.grazie.length) text('GRAZIE A: ' + SP.grazie.join(' · '), W / 2, H - ctrlH() - s * 1.6, s * 0.6, '#cccccc');
-    if (resumeLevel()) text(`DOPO POTRAI RIPARTIRE DAL LIVELLO ${resumeLevel()}`, W / 2, H * 0.26 + s * 13.8, s * 0.7, '#7CF5C4');
     if (overTimer > 1 && blinkOn()) text(qualifies(score) ? 'NUOVO RECORD! TOCCA' : (TOUCH ? 'TOCCA PER CONTINUARE' : 'PREMI INVIO'), W / 2, H * 0.26 + s * 15.5, s * 1.1, '#7CF5C4');
   }
   if (state === 'initials') {
@@ -3750,17 +3714,6 @@ function drawOverlay(time) {
   if (state === 'board') {
     ctx.fillStyle = 'rgba(0,0,0,0.65)'; ctx.fillRect(0, 0, W, H);
     drawLeaderboard(H * 0.08 + s);
-    resumeRect = null;
-    const rl = resumeLevel();
-    if (rl) {
-      const label = `RIPARTI DAL LIVELLO ${rl} - ${sceneNameFor(rl)}`, bh = s * 2.4;
-      const bw = Math.min(W - 24, textW(label, s * 0.85) + s * 2);
-      resumeRect = { x: W / 2 - bw / 2, y: H - s * 10 - bh / 2, w: bw, h: bh };
-      ctx.fillStyle = 'rgba(124,245,196,0.18)'; roundRect(resumeRect.x, resumeRect.y, bw, bh, 10); ctx.fill();
-      ctx.strokeStyle = '#7CF5C4'; ctx.lineWidth = 2; ctx.stroke();
-      text(label, W / 2, H - s * 10 + 1, s * 0.85, '#7CF5C4');
-      if (!TOUCH) text('R = RIPARTI', W / 2, H - s * 7.6, s * 0.65, '#ccc');
-    }
     if (blinkOn()) text(START, W / 2, H - s * 5, s * 1.1, '#7CF5C4');
     if (!TOUCH) text('ESC = MENU', W / 2, H - s * 2.5, s * 0.75, '#ccc');
   }
@@ -4408,7 +4361,7 @@ function saveGame() {
   const inGame = state === 'play' || state === 'pause' || state === 'travel' || state === 'bonusIntro' || (state === 'photo');
   if (!inGame || wreck) return;
   const phase = state === 'travel' || (boss && boss.dead > 0) ? 'viaggio' : boss ? 'boss' : (mode === 'bonus' || state === 'bonusIntro') ? 'bonus' : 'gioco';
-  const g = { v: 1, t: Date.now(), diff: diffIdx, phase, level, sub, cleared, score, lives: ship.lives, coins, coinNext, stock: { ...stock },
+  const g = { v: 1, t: Date.now(), phase, level, sub, cleared, score, lives: ship.lives, coins, coinNext, stock: { ...stock },
     landed: landed.map(l => l.color), bonusCount, bestCombo, poppedCount, playTime: Math.round(playTime) };
   try { localStorage.setItem(SAVE_KEY, JSON.stringify(g)); } catch (e) {}
 }
@@ -4418,13 +4371,13 @@ function loadSave() {
   return null;
 }
 function restoreGame(g) {
-  setDiff(g.diff);
   newGame(g.level, true);
   engineStop(introEng); introEng = null; introBanner = null;
   ship.x = W / 2; ship.lives = Math.max(1, g.lives); ship.inv = 2;
   sub = g.sub; cleared = g.cleared || 0; score = displayScore = g.score;
-  coins = g.coins || 0; coinNext = g.coinNext || coinStep();
-  while (coinNext <= score) coinNext += coinStep();      // le monete già prese non si ridanno stock = { fw: 0, crazy: 0, ...g.stock };
+  coins = g.coins || 0; coinNext = g.coinNext || COIN_STEP;
+  while (coinNext <= score) coinNext += COIN_STEP;      // le monete già prese non si ridanno
+  stock = { fw: 0, crazy: 0, ...g.stock };
   bonusCount = g.bonusCount || 0; bestCombo = g.bestCombo || 0; poppedCount = g.poppedCount || 0; playTime = g.playTime || 0;
   landed = (g.landed || []).slice(0, GROUND_SLOTS - 1).map((color, i) => { const p = landedPos(i); return { color, x0: p.x, y0: p.y, r0: LR, t: 1 }; });
   state = 'play'; spawnTimer = 1.2;
