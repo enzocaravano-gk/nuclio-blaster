@@ -780,29 +780,19 @@ const onMus = (x, y) => musRect && x >= musRect.x && x <= musRect.x + musRect.w 
 // pulsante MUSICA SI/NO (menu e pausa, sul telefono)
 let swapRect = null;
 const onSwap = (x, y) => swapRect && x >= swapRect.x && x <= swapRect.x + swapRect.w && y >= swapRect.y && y <= swapRect.y + swapRect.h;
-let joyRect = null;
-const onJoy = (x, y) => joyRect && x >= joyRect.x && x <= joyRect.x + joyRect.w && y >= joyRect.y && y <= joyRect.y + joyRect.h;
-// MUSICA, FUOCO e COMANDI: su una riga se lo schermo è largo, se no su due. Restituisce quanto spazio in più occupa
 function drawMusicBtn(cy, s) {
-  const A = { l: `MUSICA: ${musicOn ? 'SI' : 'NO'}`, c: musicOn ? '#7CF5C4' : '#aaa', b: musicOn ? '#7CF5C4' : '#888' };
-  const B = { l: swapCtrl ? 'FUOCO A SINISTRA' : 'FUOCO A DESTRA', c: '#ffd23f', b: '#ffd23f' };
-  const C = { l: joyOn ? 'COMANDI: JOYSTICK' : 'COMANDI: FRECCE', c: '#7fd3ff', b: '#7fd3ff' };
-  const gap = s, bh = s * 2.2, bw = (it, fs) => textW(it.l, fs) + s * 2.4;
-  const wide = (row, fs) => row.reduce((a, it) => a + bw(it, fs), gap * (row.length - 1));
-  const rows = wide([A, B, C], s * 0.8) <= W - 16 ? [[A, B, C]] : [[A, B], [C]];
-  rows.forEach((row, n) => {
-    let fs = s * 0.8; while (wide(row, fs) > W - 16 && fs > 7) fs *= 0.92;
-    const y = cy + n * s * 2.7; let x = W / 2 - wide(row, fs) / 2;
-    for (const it of row) {
-      const w = bw(it, fs), r = it.r = { x, y: y - bh / 2, w, h: bh };
-      ctx.fillStyle = 'rgba(0,0,0,0.55)'; roundRect(r.x, r.y, r.w, r.h, 10); ctx.fill();
-      ctx.strokeStyle = it.b; ctx.lineWidth = 2; ctx.stroke();
-      text(it.l, r.x + r.w / 2, y + 1, fs, it.c);
-      x += w + gap;
-    }
+  const l1 = `MUSICA: ${musicOn ? 'SI' : 'NO'}`, l2 = swapCtrl ? 'FUOCO A SINISTRA' : 'FUOCO A DESTRA';
+  let fs = s * 0.8, gap = s;
+  const bw = l => textW(l, fs) + s * 2.4, bh = s * 2.2;
+  while (bw(l1) + bw(l2) + gap > W - 16 && fs > 7) fs *= 0.92;
+  const w1 = bw(l1), w2 = bw(l2), x0 = W / 2 - (w1 + w2 + gap) / 2;
+  musRect = { x: x0, y: cy - bh / 2, w: w1, h: bh };
+  swapRect = { x: x0 + w1 + gap, y: cy - bh / 2, w: w2, h: bh };
+  [[musRect, l1, musicOn ? '#7CF5C4' : '#aaa', musicOn ? '#7CF5C4' : '#888'], [swapRect, l2, '#ffd23f', '#ffd23f']].forEach(([r, l, c, b]) => {
+    ctx.fillStyle = 'rgba(0,0,0,0.55)'; roundRect(r.x, r.y, r.w, r.h, 10); ctx.fill();
+    ctx.strokeStyle = b; ctx.lineWidth = 2; ctx.stroke();
+    text(l, r.x + r.w / 2, cy + 1, fs, c);
   });
-  musRect = A.r; swapRect = B.r; joyRect = C.r;
-  return (rows.length - 1) * s * 2.7;
 }
 
 // pausa: lasciare la partita per ricominciare (serve un secondo tocco di conferma)
@@ -1209,7 +1199,7 @@ function buy(i) {
   if (!shopOk(it)) { tone(160, 0.12, 'square', 0.04); return true; }
   coins -= it.price; sfx.buy();
   if (it.type === 'razzo') { ship.lives++; sfx.shield(); shopMsg = { text: '+1 RAZZO!', t: performance.now() }; }
-  else { stock[it.type]++; shopMsg = { text: `${it.name}: PRONTO ACCANTO ${TOUCH && joyOn ? 'AL JOYSTICK' : 'ALLE FRECCE'}`, t: performance.now() }; }
+  else { stock[it.type]++; shopMsg = { text: `${it.name}: PRONTO ACCANTO ALLE FRECCE`, t: performance.now() }; }
   return true;
 }
 // =====================================================================
@@ -2396,7 +2386,6 @@ canvas.addEventListener('pointerdown', e => {
   if (state === 'pause') {
     if (TOUCH && onMus(p.x, p.y)) { toggleMusic(); ignoreUp = true; return; }
     if (TOUCH && onSwap(p.x, p.y)) { toggleSwap(); ignoreUp = true; return; }
-    if (TOUCH && onJoy(p.x, p.y)) { toggleJoy(); ignoreUp = true; return; }
     if (onQuit(p.x, p.y)) { quitGame(); ignoreUp = true; return; }
     const si = shopRects.findIndex(r => p.x >= r.x && p.x <= r.x + r.w && p.y >= r.y && p.y <= r.y + r.h);
     if (si >= 0 && shopOpen()) { buy(si); ignoreUp = true; return; }
@@ -2415,7 +2404,6 @@ canvas.addEventListener('pointerdown', e => {
       return;
     }
     const z = ctrlZone(p.x); if (!z) return;
-    if (z === 'J') { joyDown(e.pointerId, p.x); return; }
     ctrlPtr[e.pointerId] = z;
     if (z === 'F') ship.fireT = 0;               // il primo colpo parte subito
     return;
@@ -2430,32 +2418,7 @@ const btnHeld = z => Object.values(ctrlPtr).includes(z);
 const SWAP_KEY = HS_KEY + '_comandi_invertiti';
 let swapCtrl = (() => { try { return localStorage.getItem(SWAP_KEY) === 'si'; } catch (e) { return false; } })();
 function toggleSwap() { swapCtrl = !swapCtrl; try { localStorage.setItem(SWAP_KEY, swapCtrl ? 'si' : 'no'); } catch (e) {} sfx.key(); }
-// al posto delle frecce si può scegliere un joystick orizzontale (scelta salvata): più sposti il dito, più il razzo va veloce
-const JOY_KEY = HS_KEY + '_joystick';
-let joyOn = (() => { try { return localStorage.getItem(JOY_KEY) === 'si'; } catch (e) { return false; } })();
-function toggleJoy() { joyOn = !joyOn; ctrlPtr = {}; joy = null; try { localStorage.setItem(JOY_KEY, joyOn ? 'si' : 'no'); } catch (e) {} sfx.key(); }
-let joy = null;                                // { id, x0 = centro, x = dito }: il centro nasce dove appoggi il dito
-const JOY_DEAD = 4;
-function joyTrack() { const c = ctrlRects(), bs = c.L.s; return { x1: c.L.x - bs / 2, x2: c.R.x + bs / 2, y: c.L.y, h: bs, range: bs * 0.5 }; }
-function joyDown(id, x) {
-  for (const k of Object.keys(ctrlPtr)) if (ctrlPtr[k] === 'J') delete ctrlPtr[k];
-  const t = joyTrack(), m = t.range + 4;
-  ctrlPtr[id] = 'J'; joy = { id, x0: clamp(x, t.x1 + m, t.x2 - m), x };
-}
-function joyMove(x) {
-  const r = joyTrack().range;
-  joy.x = x;
-  // oltre il fondo corsa il centro segue il dito: così quando si torna indietro il razzo risponde subito
-  joy.x0 = clamp(joy.x0, x - r, x + r);
-}
-// da -1 (tutto a sinistra) a 1 (tutto a destra); vicino al centro è più dolce, per i piccoli aggiustamenti
-function joyAxis() {
-  if (!joy || !btnHeld('J')) return 0;
-  const d = joy.x - joy.x0, k = clamp((Math.abs(d) - JOY_DEAD) / (joyTrack().range - JOY_DEAD), 0, 1);
-  return Math.sign(d) * Math.pow(k, 1.3);
-}
 function ctrlZone(x) {
-  if (joyOn) return (swapCtrl ? x > W * 0.54 : x < W * 0.46) ? 'J' : (swapCtrl ? x < W * 0.44 : x > W * 0.56) ? 'F' : null;
   if (swapCtrl) return x > W * 0.78 ? 'R' : x > W * 0.54 ? 'L' : x < W * 0.44 ? 'F' : null;
   return x < W * 0.22 ? 'L' : x < W * 0.46 ? 'R' : x > W * 0.56 ? 'F' : null;
 }
@@ -2471,7 +2434,6 @@ canvas.addEventListener('pointermove', e => {
   if (state !== 'play') return;
   const p = pt(e);
   if (e.pointerType === 'mouse') { ship.tx = clampShip(p.x); return; }        // col mouse la navicella va dove punti
-  if (ctrlPtr[e.pointerId] === 'J' && joy) { joyMove(p.x); return; }
   // il pollice può scivolare da ◀ a ▶ senza staccarsi
   if (ctrlPtr[e.pointerId] === 'L' || ctrlPtr[e.pointerId] === 'R') { const z = ctrlZone(p.x); if (z === 'L' || z === 'R') ctrlPtr[e.pointerId] = z; }
 });
@@ -2490,7 +2452,7 @@ canvas.addEventListener('pointerup', e => {
   if (state === 'photo') return;
   if (ignoreUp) { ignoreUp = false; return; }
   if (state === 'play') return;
-  if (state === 'title') { const r1 = canvas.getBoundingClientRect(), di = diffAt(e.clientX - r1.left, e.clientY - r1.top); if (di >= 0) { setDiff(di); return; } if (TOUCH && onMus(e.clientX - r1.left, e.clientY - r1.top)) { toggleMusic(); return; } if (TOUCH && onSwap(e.clientX - r1.left, e.clientY - r1.top)) { toggleSwap(); return; } if (TOUCH && onJoy(e.clientX - r1.left, e.clientY - r1.top)) { toggleJoy(); return; } }
+  if (state === 'title') { const r1 = canvas.getBoundingClientRect(), di = diffAt(e.clientX - r1.left, e.clientY - r1.top); if (di >= 0) { setDiff(di); return; } if (TOUCH && onMus(e.clientX - r1.left, e.clientY - r1.top)) { toggleMusic(); return; } if (TOUCH && onSwap(e.clientX - r1.left, e.clientY - r1.top)) { toggleSwap(); return; } }
   if (state === 'intro') return;            // l'animazione iniziale si guarda tutta
   if (state === 'pause') resumePlay();
   else if (state === 'bonusIntro') goBonus();
@@ -2749,7 +2711,6 @@ function updateShip(dt) {
     ship.tx = null; keyHold += dt;
     const ramp = Math.min(1, 0.35 + keyHold * 3.5);
     ship.x += ((goR ? 1 : 0) - (goL ? 1 : 0)) * max * (keyL || keyR ? keySpeed().k : 0.8) * ramp * dt;
-  } else if (btnHeld('J')) { ship.tx = null; ship.x += joyAxis() * max * 0.8 * dt;      // stessa velocità massima delle frecce
   } else if (ship.tx !== null) { const d = ship.tx - ship.x; ship.x += clamp(d, -max * dt, max * dt); }
   if (!goL && !goR) keyHold = 0;
   ship.x = clampShip(ship.x);
@@ -3457,12 +3418,9 @@ const onPauseBtn = (px, py) => { if (BTN()) return onPauseTab(px, py); const b =
 function drawPauseTab() {
   const t = pauseTab(); if (!t || (state !== 'play' && state !== 'pause')) return;
   ctx.save();
-  if (joyOn) glassDisc(t.x, t.y, t.r, state === 'pause' ? '70,200,120' : '130,150,220', false);
-  else {
   ctx.fillStyle = '#0c0c18'; ctx.beginPath(); ctx.arc(t.x, t.y + 3, t.r, 0, 6.28); ctx.fill();
   ctx.fillStyle = state === 'pause' ? '#3a8a5a' : '#3c3c60'; ctx.beginPath(); ctx.arc(t.x, t.y, t.r, 0, 6.28); ctx.fill();
   ctx.strokeStyle = '#9a9ac8'; ctx.lineWidth = 2; ctx.stroke();
-  }
   ctx.fillStyle = '#ffffff';
   if (state === 'pause') { ctx.beginPath(); ctx.moveTo(t.x - 6, t.y - 9); ctx.lineTo(t.x + 9, t.y); ctx.lineTo(t.x - 6, t.y + 9); ctx.fill(); }
   else { ctx.fillRect(t.x - 8, t.y - 9, 6, 18); ctx.fillRect(t.x + 2, t.y - 9, 6, 18); }
@@ -3700,7 +3658,7 @@ function drawOverlay(time) {
     if (!tightUI()) drawShipSprite(W / 2, H * 0.1 + s * 9.3, s * 0.17);
     text('NUCLIO E IL SUO RAZZO CONTRO LA PIOGGIA DI SFERE', W / 2, H * 0.1 + s * 7.8 + (tightUI() ? 0 : s * 2.2), s * 0.75, '#ff8fd8');
     const y = H * 0.1 + s * 10 + (tightUI() ? 0 : s * 2.2);
-    text(BTN() ? (joyOn ? 'JOYSTICK PER MUOVERTI, TIENI PREMUTO FUOCO' : 'FRECCE PER MUOVERTI, TIENI PREMUTO FUOCO') : 'FRECCE O MOUSE, TIENI PREMUTO SPAZIO O CLIC', W / 2, y, s * 0.75, '#fff');
+    text(BTN() ? 'FRECCE PER MUOVERTI, TIENI PREMUTO FUOCO' : 'FRECCE O MOUSE, TIENI PREMUTO SPAZIO O CLIC', W / 2, y, s * 0.75, '#fff');
     text(`SE TI COLPISCONO PERDI UN RAZZO (NE HAI ${SHIP_LIVES})`, W / 2, y + s * 1.8, s * 0.75, '#fff');
     text('SE LA FILA A TERRA SI RIEMPIE, HAI PERSO', W / 2, y + s * 3.6, s * 0.75, '#ff8a8a');
     const by = y + s * 7.5, r0 = Math.min(BIG_R, W / 12);
@@ -3718,16 +3676,12 @@ function drawOverlay(time) {
     if (blinkOn()) text(START, W / 2, iy + s * 8.4, s * 1.1, '#ff8fd8');
     if (!TOUCH) text('C = CLASSIFICA   1 2 3 = DIFFICOLTA', W / 2, iy + s * 10.4, s * 0.7, '#ccc');
     if (!TOUCH) text(`V = VELOCITA TASTIERA: ${keySpeed().name}   M = MUSICA: ${musicOn ? 'SI' : 'NO'}`, W / 2, iy + s * 12, s * 0.7, '#7fd3ff');
-    let dy = 0;
-    if (TOUCH) dy = drawMusicBtn(Math.min(iy + s * 11, H - s * 4.3), s); else musRect = swapRect = joyRect = null;
+    if (TOUCH) drawMusicBtn(Math.min(iy + s * 11, H - s * 1.6), s); else musRect = swapRect = null;
     // quante partite sono state giocate in tutto (dal contatore anonimo), appena ce ne sono abbastanza
-    const py = iy + s * (TOUCH ? 13.2 : 13.8) + dy, topH = s * (2.2 + worldTop.length * 1.9), fits = y => worldTop.length && y + topH < H - s * 0.4;
-    let wy = iy + s * (TOUCH ? 16.2 : 15.8) + dy;
-    const noPlays = !fits(wy) && fits(py + s * 0.4);      // se lo spazio è poco, la classifica prende il posto della scritta
-    if (noPlays) wy = py + s * 0.4;
-    if (playsTotal >= 100 && !noPlays) text(`GIÀ ${thousands(playsTotal)} PARTITE GIOCATE`, W / 2, Math.min(py, H - s * 0.8), s * 0.75, '#7CF5C4');
+    if (playsTotal >= 100) text(`GIÀ ${thousands(playsTotal)} PARTITE GIOCATE`, W / 2, Math.min(iy + s * (TOUCH ? 13.2 : 13.8), H - s * 0.8), s * 0.75, '#7CF5C4');
     // i migliori di sempre, se c'è posto sotto
-    if (fits(wy)) drawWorldTop(wy, s, true);
+    const wy = iy + s * (TOUCH ? 16.2 : 15.8);
+    if (worldTop.length && wy + s * (2.2 + worldTop.length * 1.9) < H - s * 0.4) drawWorldTop(wy, s, true);
   }
   if (state === 'bonusIntro') {
     ctx.fillStyle = `rgba(0,0,0,${Math.min(0.65, introT * 1.5).toFixed(2)})`; ctx.fillRect(0, 0, W, H);
@@ -3740,7 +3694,7 @@ function drawOverlay(time) {
     const mr = Math.min(BIG_R * 0.45, W / 18), by = y + s * 12.4 + mr * 2.9, now = performance.now() / 1000;
     if (!tightUI()) [-1, 0, 1].forEach(i => drawMeteor({ x: W / 2 + i * mr * 4, y: by + Math.sin(now * 3 + i) * 6, r: mr * [0.75, 1, 0.6][i + 1], vx: i * 60, vy: 300, warn: 0, tail: 1.9, phase: now * 20 + i }, now));
     const iy = tightUI() ? y + s * 13 : by + mr + s * 2.5;
-    text(BTN() ? (joyOn ? 'NON SI SPARA: SCHIVALE COL JOYSTICK' : 'NON SI SPARA: SCHIVALE CON LE FRECCE') : 'NON SI SPARA: SCHIVALE COL MOUSE O LE FRECCE', W / 2, iy - s * 1.8, s * 0.75, '#7fd3ff');
+    text(BTN() ? 'NON SI SPARA: SCHIVALE CON LE FRECCE' : 'NON SI SPARA: SCHIVALE COL MOUSE O LE FRECCE', W / 2, iy - s * 1.8, s * 0.75, '#7fd3ff');
     text('IL SEGNALE ROSSO IN ALTO TI DICE DOVE CADONO', W / 2, iy, s * 0.75, '#ffffff');
     text('SE TI COLPISCONO IL BONUS FINISCE, MA NON PERDI RAZZI', W / 2, iy + s * 1.8, s * 0.75, '#ff8a8a');
     text(`RESISTI ${METEOR_TIME} SECONDI: +${withDiff(BONUS_PERFECT)} PUNTI`, W / 2, iy + s * 3.6, s * 0.75, '#ffe066');
@@ -3764,8 +3718,8 @@ function drawOverlay(time) {
     const after = drawShop(py + s * 3.2, s);
     if (blinkOn()) text(TOUCH ? 'TOCCA FUORI PER CONTINUARE' : 'SPAZIO O CLIC PER CONTINUARE', W / 2, after + s * 0.6, s * 0.9, '#fff');
     if (!TOUCH) text(`V = VELOCITA TASTIERA: ${keySpeed().name}   M = MUSICA: ${musicOn ? 'SI' : 'NO'}`, W / 2, after + s * 2.6, s * 0.8, '#7fd3ff');
-    const dy = TOUCH ? drawMusicBtn(after + s * 3.2, s) : 0;
-    drawQuitBtn(after + s * (TOUCH ? 6 : 4.6) + dy, s);
+    if (TOUCH) drawMusicBtn(after + s * 3.2, s);
+    drawQuitBtn(after + s * (TOUCH ? 6 : 4.6), s);
   }
   if (state === 'ascend') drawAscend(time);
   if (state === 'travel') drawTravel(time);
@@ -4317,31 +4271,6 @@ function drawShipArea(time) {
   }
 }
 
-// disco di vetro: trasparente, bordo chiaro e riflesso in alto (tint = 'r,g,b')
-function glassDisc(x, y, r, tint, on) {
-  ctx.fillStyle = 'rgba(0,0,0,0.3)'; ctx.beginPath(); ctx.arc(x, y + 3, r, 0, 6.28); ctx.fill();
-  const g = ctx.createRadialGradient(x - r * 0.3, y - r * 0.4, r * 0.1, x, y, r);
-  g.addColorStop(0, `rgba(255,255,255,${on ? 0.75 : 0.5})`); g.addColorStop(0.45, `rgba(${tint},${on ? 0.8 : 0.62})`); g.addColorStop(1, `rgba(${tint},${on ? 0.6 : 0.42})`);
-  ctx.fillStyle = g; ctx.beginPath(); ctx.arc(x, y, r, 0, 6.28); ctx.fill();
-  ctx.strokeStyle = `rgba(255,255,255,${on ? 0.95 : 0.65})`; ctx.lineWidth = 1.5; ctx.stroke();
-  ctx.fillStyle = 'rgba(255,255,255,0.4)'; ctx.beginPath(); ctx.ellipse(x, y - r * 0.55, r * 0.55, r * 0.24, 0, 0, 6.28); ctx.fill();
-}
-function drawJoystick() {
-  const t = joyTrack(), held = !!joy && btnHeld('J'), h = t.h * 0.8, w = t.x2 - t.x1, y0 = t.y - h / 2, ax = joyAxis();
-  const g = ctx.createLinearGradient(0, y0, 0, y0 + h);
-  g.addColorStop(0, 'rgba(255,255,255,0.26)'); g.addColorStop(0.5, 'rgba(160,200,255,0.10)'); g.addColorStop(1, 'rgba(160,200,255,0.20)');
-  ctx.fillStyle = g; roundRect(t.x1, y0, w, h, h / 2); ctx.fill();
-  ctx.strokeStyle = 'rgba(255,255,255,0.5)'; ctx.lineWidth = 1.5; ctx.stroke();
-  // punte ai lati: si accendono dalla parte dove vai
-  for (const d of [-1, 1]) {
-    const x = d < 0 ? t.x1 + h * 0.3 : t.x2 - h * 0.3, a = h * 0.13;
-    ctx.fillStyle = ax * d > 0 ? '#7fd3ff' : 'rgba(255,255,255,0.55)';
-    ctx.beginPath(); ctx.moveTo(x + d * a, t.y); ctx.lineTo(x - d * a * 0.7, t.y - a); ctx.lineTo(x - d * a * 0.7, t.y + a); ctx.closePath(); ctx.fill();
-  }
-  const r = h * 0.42, mid = (t.x1 + t.x2) / 2;
-  if (held) { ctx.fillStyle = 'rgba(255,255,255,0.45)'; ctx.fillRect(clamp(joy.x0, t.x1 + r, t.x2 - r) - 1, t.y - h * 0.3, 2, h * 0.6); }
-  glassDisc(held ? clamp(joy.x, t.x1 + r + 3, t.x2 - r - 3) : mid, t.y, r, '90,190,255', held);
-}
 function drawControls() {
   if (!BTN() || state === 'title' || state === 'board' || state === 'initials' || state === 'ascend') return;
   const c = ctrlRects(), h = ctrlH();
@@ -4350,7 +4279,7 @@ function drawControls() {
   ctx.fillStyle = g; ctx.fillRect(0, c.top, W, h);
   ctx.fillStyle = '#4a4a72'; ctx.fillRect(0, c.top, W, 3);
   // frecce
-  if (joyOn) drawJoystick(); else for (const z of ['L', 'R']) {
+  for (const z of ['L', 'R']) {
     const b = c[z], on = btnHeld(z), x = b.x - b.s / 2, y = b.y - b.s / 2 + (on ? 2 : 0);
     ctx.fillStyle = '#0c0c18'; roundRect(x, b.y - b.s / 2 + 4, b.s, b.s, 12); ctx.fill();
     ctx.fillStyle = on ? '#7fd3ff' : '#3c3c60'; roundRect(x, y, b.s, b.s, 12); ctx.fill();
@@ -4370,7 +4299,6 @@ function drawControls() {
     text('FUOCO', f.x, f.y, Math.max(9, f.r * 0.32), '#8a8a96');
     return;
   }
-  if (joyOn) { glassDisc(f.x, f.y + (on ? 2 : 0), f.r, '255,60,30', on); text('FUOCO', f.x, f.y + (on ? 2 : 0), Math.max(9, f.r * 0.32), '#ffffff'); return; }
   ctx.fillStyle = '#3a0a0a'; ctx.beginPath(); ctx.arc(f.x, f.y + 4, f.r, 0, 6.28); ctx.fill();
   ctx.fillStyle = on ? '#ff8a6a' : '#e2401f'; ctx.beginPath(); ctx.arc(f.x, f.y + (on ? 2 : 0), f.r, 0, 6.28); ctx.fill();
   ctx.strokeStyle = '#ffd0c0'; ctx.lineWidth = 2; ctx.stroke();
